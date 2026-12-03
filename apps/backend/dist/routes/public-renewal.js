@@ -5,6 +5,7 @@ const express_1 = require("express");
 const prisma_1 = require("../db/prisma");
 const env_1 = require("../config/env");
 const renewal_token_1 = require("../services/renewal-token");
+const sepay_reconciliation_1 = require("../services/sepay-reconciliation");
 exports.publicRenewalRoutes = (0, express_1.Router)();
 const PAYMENT_WINDOW_MS = 7 * 60 * 1000;
 // TODO(GIA_HAN_THUC_TE):
@@ -29,20 +30,7 @@ const PAYMENT_WINDOW_MS = 7 * 60 * 1000;
 //   // Gọi service xác nhận gia hạn sau khi webhook đã xác thực.
 //   // return res.json({ received: true });
 // });
-function qrUrl(bankId, accountNo, accountName, amount, addInfo) {
-    const params = new URLSearchParams({
-        amount: String(Math.round(amount)),
-        addInfo: addInfo.slice(0, 25),
-        accountName,
-    });
-    return ("https://img.vietqr.io/image/" +
-        encodeURIComponent(bankId) +
-        "-" +
-        encodeURIComponent(accountNo) +
-        "-compact2.png?" +
-        params.toString());
-}
-async function getPaymentQr(branchId, amount, memberCode) {
+async function getPaymentQr(branchId, amount, paymentCode) {
     const rows = await prisma_1.prisma.gymSetting.findMany({
         where: {
             branchId,
@@ -54,12 +42,14 @@ async function getPaymentQr(branchId, amount, memberCode) {
     const accountNo = String(map.get("PAYMENT_ACCOUNT_NO") ?? "").trim();
     const accountName = String(map.get("PAYMENT_ACCOUNT_NAME") ?? "").trim();
     if (!bankId || !accountNo || !accountName) {
-        throw new Error("Chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ trung tâm.");
+        throw Object.assign(new Error("Chưa cấu hình đầy đủ ngân hàng, số tài khoản và tên chủ tài khoản nhận tiền."), { status: 503 });
     }
-    const addInfo = ("FU" + memberCode + " GIA HAN").slice(0, 25);
+    await (0, sepay_reconciliation_1.assertSePayReceivingAccount)(accountNo, bankId, accountName);
+    const normalizedBankId = (0, sepay_reconciliation_1.normalizeVietQrBankId)(bankId);
+    const addInfo = (0, sepay_reconciliation_1.formatSePayTransferContent)(paymentCode);
     return {
-        qrUrl: qrUrl(bankId, accountNo, accountName, amount, addInfo),
-        bankId,
+        qrUrl: (0, sepay_reconciliation_1.createVietQrUrl)(normalizedBankId, accountNo, accountName, amount, addInfo),
+        bankId: normalizedBankId,
         accountNo,
         accountName,
         addInfo,
@@ -99,7 +89,8 @@ exports.publicRenewalRoutes.post("/:membershipId", async (req, res) => {
             return res.status(400).json({ message: "Thao tác gia hạn không hợp lệ." });
         }
         const expiresAt = new Date(Date.now() + PAYMENT_WINDOW_MS);
-        const qr = await getPaymentQr(membership.member.branchId, Number(membership.package.price), membership.member.memberCode);
+        const paymentCode = (0, sepay_reconciliation_1.createSePayPaymentCode)();
+        const qr = await getPaymentQr(membership.member.branchId, Number(membership.package.price), paymentCode);
         await prisma_1.prisma.payment.updateMany({
             where: { membershipId, status: "PENDING", note: { startsWith: "RENEWAL:" } },
             data: { status: "CANCELLED" },
@@ -113,7 +104,7 @@ exports.publicRenewalRoutes.post("/:membershipId", async (req, res) => {
                 method: "BANK_TRANSFER",
                 status: "PENDING",
                 expiresAt,
-                note: "RENEWAL:" + membershipId,
+                note: "RENEWAL:" + membershipId + "|SEPAY_CODE:" + paymentCode + "|SEPAY_PREFIX:SEVQR",
             },
         });
         return res.json({
@@ -130,9 +121,9 @@ exports.publicRenewalRoutes.post("/:membershipId", async (req, res) => {
     }
     catch (error) {
         console.error("[renewal] create payment failed", error);
-        if (error instanceof Error && error.message.includes("Chưa cấu hình tài khoản nhận tiền")) {
-            return res.status(503).json({ message: error.message });
-        }
+        const status = error?.status;
+        if (status)
+            return res.status(status).json({ message: error.message });
         return res.status(500).json({ message: "Không thể tạo yêu cầu thanh toán gia hạn." });
     }
 });
@@ -178,7 +169,7 @@ exports.publicRenewalRoutes.post("/:membershipId/payment", async (req, res) => {
         const reported = await prisma_1.prisma.$transaction(async (tx) => {
             const changed = await tx.payment.updateMany({
                 where: { id: payment.id, status: "PENDING", note: payment.note },
-                data: { note: "RENEWAL:" + membershipId + ":MEMBER_REPORTED_PAID:" + reportedAt.toISOString() },
+                data: { note: (payment.note ?? "RENEWAL:" + membershipId) + "|MEMBER_REPORTED_PAID:" + reportedAt.toISOString() },
             });
             if (changed.count !== 1)
                 return false;

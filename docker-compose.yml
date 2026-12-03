@@ -105,6 +105,8 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
       RENEWAL_SECRET: ${RENEWAL_SECRET:-}
+      SEPAY_API_TOKEN: ${SEPAY_API_TOKEN:-}
+      SEPAY_API_BASE_URL: ${SEPAY_API_BASE_URL:-https://userapi.sepay.vn/v2}
       EXERCISE_MEDIA_DIR: /app/apps/backend/uploads/exercises
     volumes:
       - exercise_media:/app/apps/backend/uploads/exercises

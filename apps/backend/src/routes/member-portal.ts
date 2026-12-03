@@ -5,24 +5,9 @@ import { recordActivity } from "../services/activity";
 import { cacheDelete } from "../cache/valkey";
 import { cacheKeys } from "../cache/keys";
 import { isVietnamPhone, normalizePhone, parseDateOnly } from "../validation/auth";
+import { assertSePayReceivingAccount, createSePayPaymentCode, createVietQrUrl, formatSePayTransferContent, normalizeVietQrBankId, reconcileSePayPayment } from "../services/sepay-reconciliation";
 
 export const memberPortalRoutes = Router();
-
-function qrUrl(bankId: string, accountNo: string, accountName: string, amount: number, addInfo: string) {
-  const params = new URLSearchParams({
-    amount: String(Math.round(amount)),
-    addInfo: addInfo.slice(0, 25),
-    accountName,
-  });
-  return (
-    "https://img.vietqr.io/image/" +
-    encodeURIComponent(bankId) +
-    "-" +
-    encodeURIComponent(accountNo) +
-    "-compact2.png?" +
-    params.toString()
-  );
-}
 
 async function resolveMember(userId: string) {
   const user = await prisma.user.findUnique({
@@ -71,6 +56,27 @@ async function loadPortalData(memberId: string) {
     [...member.memberships].sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ??
     null;
 
+  // Giao dịch được tạo thủ công trước đây có thể chưa lưu membershipId.
+  // Chỉ suy ra tên gói khi số tiền và khoảng thời gian xác định duy nhất một gói.
+  const payments = member.payments.map((payment) => {
+    const linkedPackageName = payment.membership?.package?.name;
+    if (linkedPackageName) return { ...payment, packageName: linkedPackageName };
+
+    const paymentTime = payment.paidAt ?? payment.createdAt;
+    const matchingMemberships = member.memberships.filter((membership) =>
+      Number(membership.price) === Number(payment.amount) &&
+      membership.startDate <= paymentTime &&
+      membership.endDate >= paymentTime,
+    );
+    const inferredMembership = matchingMemberships.length === 1
+      ? matchingMemberships[0]
+      : activeMembership && Number(activeMembership.price) === Number(payment.amount)
+        ? activeMembership
+        : null;
+
+    return { ...payment, packageName: inferredMembership?.package?.name ?? null };
+  });
+
   const trainers = await prisma.trainer.findMany({
     where: { branchId: member.branchId, isActive: true },
     orderBy: { fullName: "asc" },
@@ -114,7 +120,7 @@ async function loadPortalData(memberId: string) {
     membership: activeMembership,
     memberships: member.memberships,
     checkIns: member.checkIns,
-    payments: member.payments,
+    payments,
     workoutPlans: member.workoutPlans,
     trainers,
     exercises,
@@ -236,6 +242,121 @@ memberPortalRoutes.patch("/profile", async (req, res) => {
   }
 });
 
+// Hội viên có thể mở lại QR cho mọi khoản chuyển khoản đang chờ, không tạo khoản thu mới.
+memberPortalRoutes.post("/payments/:paymentId/checkout", async (req, res) => {
+  try {
+    const user = await requireRole(req, "MEMBER");
+    const member = await resolveMember(user.id);
+    if (!member) return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
+
+    const paymentId = String(req.params.paymentId ?? "").trim();
+    let payment = await prisma.payment.findFirst({
+      where: { id: paymentId, memberId: member.id, branchId: member.branchId },
+      include: { membership: { include: { package: true } } },
+    });
+    if (!payment) return res.status(404).json({ message: "Không tìm thấy khoản thanh toán của hội viên." });
+    if (payment.status !== "PENDING") return res.status(409).json({ message: "Khoản thanh toán này không còn ở trạng thái chờ thanh toán." });
+    if (payment.method !== "BANK_TRANSFER") return res.status(409).json({ message: "Khoản thanh toán này không sử dụng phương thức chuyển khoản." });
+    if (payment.expiresAt && payment.expiresAt <= new Date()) return res.status(409).json({ message: "Yêu cầu thanh toán đã hết hạn. Vui lòng liên hệ nhân viên để được hỗ trợ." });
+
+    let addInfo = payment.note?.match(/SEPAY_CODE:([A-Z0-9]+)/i)?.[1] ?? "";
+    if (!addInfo) {
+      addInfo = createSePayPaymentCode();
+      const previousNote = payment.note?.trim();
+      const nextNote = [previousNote, `SEPAY_CODE:${addInfo}`].filter(Boolean).join("|");
+      const updated = await prisma.payment.updateMany({
+        where: {
+          id: payment.id,
+          memberId: member.id,
+          branchId: member.branchId,
+          status: "PENDING",
+          method: "BANK_TRANSFER",
+          note: payment.note,
+        },
+        data: { note: nextNote },
+      });
+      if (updated.count !== 1) {
+        payment = await prisma.payment.findFirst({
+          where: { id: payment.id, memberId: member.id, branchId: member.branchId, status: "PENDING", method: "BANK_TRANSFER" },
+          include: { membership: { include: { package: true } } },
+        });
+        if (!payment) return res.status(409).json({ message: "Khoản thanh toán vừa thay đổi. Vui lòng tải lại trang." });
+        addInfo = payment.note?.match(/SEPAY_CODE:([A-Z0-9]+)/i)?.[1] ?? "";
+        if (!addInfo) return res.status(409).json({ message: "Không thể tạo mã đối soát cho khoản thanh toán. Vui lòng thử lại." });
+      }
+    }
+
+    const branchSettings = await prisma.gymSetting.findMany({
+      where: {
+        branchId: member.branchId,
+        name: { in: ["PAYMENT_BANK_ID", "PAYMENT_ACCOUNT_NO", "PAYMENT_ACCOUNT_NAME"] },
+      },
+    });
+    const settings = new Map(branchSettings.map((item) => [item.name, item.value]));
+    const bankId = String(settings.get("PAYMENT_BANK_ID") ?? "").trim();
+    const accountNo = String(settings.get("PAYMENT_ACCOUNT_NO") ?? "").trim();
+    const accountName = String(settings.get("PAYMENT_ACCOUNT_NAME") ?? "").trim();
+    if (!bankId || !accountNo || !accountName) return res.status(503).json({ message: "Trung tâm chưa cấu hình đầy đủ tài khoản nhận tiền." });
+    await assertSePayReceivingAccount(accountNo, bankId, accountName);
+    const normalizedBankId = normalizeVietQrBankId(bankId);
+    const amount = Number(payment.amount);
+    // Hóa đơn cũ giữ nguyên nội dung đã phát hành; hóa đơn mới dùng tiền tố SEVQR.
+    const transferContent = formatSePayTransferContent(addInfo, payment.note?.includes("SEPAY_PREFIX:SEVQR"));
+    return res.json({
+      data: {
+        paymentId: payment.id,
+        amount,
+        packageName: payment.membership?.package?.name ?? "Thanh toán gói tập",
+        expiresAt: payment.expiresAt,
+        bankId: normalizedBankId,
+        accountNo,
+        accountName,
+        addInfo: transferContent,
+        qrUrl: createVietQrUrl(normalizedBankId, accountNo, accountName, amount, transferContent),
+        status: payment.status,
+        message: "Đây là khoản thanh toán đang chờ. Quét mã QR để chuyển khoản, sau đó kiểm tra giao dịch qua SePay.",
+      },
+    });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    console.error("[member-portal] payment checkout failed", error);
+    return res.status(500).json({ message: "Không thể mở thông tin thanh toán." });
+  }
+});
+
+memberPortalRoutes.post("/payments/:paymentId/check", async (req, res) => {
+  try {
+    const user = await requireRole(req, "MEMBER");
+    const member = await resolveMember(user.id);
+    if (!member) return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
+    const paymentId = String(req.params.paymentId ?? "").trim();
+    const payment = await prisma.payment.findFirst({
+      where: { id: paymentId, memberId: member.id, branchId: member.branchId, method: "BANK_TRANSFER", note: { contains: "SEPAY_CODE:" } },
+      select: { id: true, status: true },
+    });
+    if (!payment) return res.status(404).json({ message: "Không tìm thấy khoản chuyển khoản của hội viên." });
+    if (payment.status === "PAID") return res.json({ data: { status: "PAID" }, message: "Khoản thanh toán đã được ghi nhận." });
+    if (payment.status !== "PENDING") return res.status(409).json({ message: "Khoản thanh toán không còn ở trạng thái chờ." });
+    const result = await reconcileSePayPayment(payment.id, [member.branchId]);
+    return res.json({
+      data: { status: result.status },
+      message: result.status === "PAID"
+        ? "SePay đã xác nhận tiền về. Thanh toán đã được cập nhật."
+        : result.status === "EXPIRED"
+          ? "Yêu cầu đã hết hạn. Nếu đã chuyển tiền, vui lòng liên hệ nhân viên để đối soát thủ công."
+          : "manualReview" in result && result.manualReview
+            ? result.message
+            : "Chưa tìm thấy giao dịch khớp. Vui lòng kiểm tra nội dung chuyển khoản và thử lại sau.",
+    });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    console.error("[member-portal] payment check failed", error);
+    return res.status(500).json({ message: "Không thể kiểm tra thanh toán SePay." });
+  }
+});
+
 memberPortalRoutes.post("/renewal", async (req, res) => {
   try {
     const user = await requireRole(req, "MEMBER");
@@ -272,8 +393,10 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
     if (!bankId || !accountNo || !accountName) {
       return res.status(503).json({ message: "Chưa cấu hình đầy đủ tài khoản nhận tiền. Vui lòng liên hệ trung tâm trước khi đăng ký gia hạn." });
     }
+    await assertSePayReceivingAccount(accountNo, bankId, accountName);
+    const normalizedBankId = normalizeVietQrBankId(bankId);
 
-    const addInfo = ("FU" + member.memberCode + " GIA HAN").slice(0, 25);
+    let addInfo = "";
     let payment = existingPending;
     if (payment?.expiresAt && payment.expiresAt <= new Date()) {
       await prisma.payment.updateMany({
@@ -283,18 +406,24 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
       payment = null;
     }
 
+    if (payment && !payment.note?.includes("SEPAY_CODE:")) {
+      return res.status(409).json({ message: "Đang có yêu cầu gia hạn cũ chưa có mã đối soát SePay. Vui lòng nhờ nhân viên kiểm tra giao dịch trước khi tạo yêu cầu mới." });
+    }
+
     if (payment) {
+      addInfo = payment.note?.match(/SEPAY_CODE:([A-Z0-9]+)/i)?.[1] ?? "";
+      const transferContent = formatSePayTransferContent(addInfo, payment.note?.includes("SEPAY_PREFIX:SEVQR"));
       return res.json({
         data: {
           paymentId: payment.id,
           amount: Number(payment.amount),
           packageName: membership.package.name,
           expiresAt: payment.expiresAt,
-          bankId,
+          bankId: normalizedBankId,
           accountNo,
           accountName,
-          addInfo,
-          qrUrl: qrUrl(bankId, accountNo, accountName, Number(payment.amount), addInfo),
+          addInfo: transferContent,
+          qrUrl: createVietQrUrl(normalizedBankId, accountNo, accountName, Number(payment.amount), transferContent),
           message: "Đã có yêu cầu gia hạn đang chờ thanh toán.",
         },
       });
@@ -302,6 +431,7 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
 
     // Cho hội viên đủ thời gian hoàn tất chuyển khoản và để nhân viên đối soát.
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    addInfo = createSePayPaymentCode();
     payment = await prisma.payment.create({
       data: {
         branchId: member.branchId,
@@ -311,7 +441,7 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
         method: "BANK_TRANSFER",
         status: "PENDING",
         expiresAt,
-        note: "RENEWAL:" + membership.id,
+        note: "RENEWAL:" + membership.id + "|SEPAY_CODE:" + addInfo + "|SEPAY_PREFIX:SEVQR",
       },
     });
     // Payment đã commit; các tác vụ phụ không được làm yêu cầu gia hạn thất bại.
@@ -350,19 +480,18 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
       console.error("[member-portal] renewal reviewer notification failed after payment creation", notificationError);
     }
 
+    const transferContent = formatSePayTransferContent(addInfo);
     return res.status(201).json({
       data: {
         paymentId: payment.id,
         amount: Number(payment.amount),
         packageName: membership.package.name,
         expiresAt,
-        bankId,
+        bankId: normalizedBankId,
         accountNo,
         accountName,
-        addInfo,
-        qrUrl: accountNo
-          ? qrUrl(bankId, accountNo, accountName, Number(payment.amount), addInfo)
-          : null,
+        addInfo: transferContent,
+        qrUrl: createVietQrUrl(normalizedBankId, accountNo, accountName, Number(payment.amount), transferContent),
         message: accountNo
           ? "Yêu cầu đã tạo. Vui lòng chuyển khoản theo mã QR và chờ nhân viên xác nhận."
           : "Yêu cầu gia hạn đã tạo. Trung tâm sẽ liên hệ để xác nhận thanh toán.",
@@ -373,5 +502,33 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
     if (status) return res.status(status).json({ message: (error as any).message });
     console.error("[member-portal] renewal failed", error);
     return res.status(500).json({ message: "Không thể tạo yêu cầu gia hạn." });
+  }
+});
+
+memberPortalRoutes.post("/renewal/:paymentId/check", async (req, res) => {
+  try {
+    const user = await requireRole(req, "MEMBER");
+    const member = await resolveMember(user.id);
+    if (!member) return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
+    const paymentId = String(req.params.paymentId ?? "").trim();
+    const payment = await prisma.payment.findFirst({
+      where: { id: paymentId, memberId: member.id, branchId: member.branchId, note: { contains: "SEPAY_CODE:" } },
+      select: { id: true },
+    });
+    if (!payment) return res.status(404).json({ message: "Không tìm thấy yêu cầu thanh toán của hội viên." });
+    const result = await reconcileSePayPayment(payment.id, [member.branchId]);
+    return res.json({
+      data: { status: result.status },
+      message: result.status === "PAID"
+        ? "SePay đã xác nhận tiền về. Gói tập đã được cập nhật."
+        : result.status === "EXPIRED"
+          ? "Yêu cầu đã hết hạn. Nếu đã chuyển tiền, vui lòng liên hệ nhân viên để đối soát thủ công."
+          : "Chưa tìm thấy giao dịch khớp. Vui lòng kiểm tra nội dung chuyển khoản và thử lại sau.",
+    });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    console.error("[member-portal] SePay renewal check failed", error);
+    return res.status(500).json({ message: "Không thể kiểm tra thanh toán SePay." });
   }
 });

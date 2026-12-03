@@ -264,7 +264,7 @@ model Payment {
   membershipId String?
   amount       Decimal       @db.Decimal(12, 2)
   method       PaymentMethod
-  status       PaymentStatus @default(PAID)
+  status       PaymentStatus @default(PENDING)
   paidAt       DateTime?
   expiresAt    DateTime?
   note         String?
@@ -277,6 +277,7 @@ model Payment {
 
   @@index([branchId])
   @@index([memberId])
+  @@index([membershipId])
   @@index([status, paidAt])
   @@index([status, expiresAt])
   @@index([createdAt])

@@ -8,6 +8,8 @@ exports.env = {
     nodeEnv: process.env.NODE_ENV ?? "development",
     publicAppUrl: process.env.PUBLIC_APP_URL ?? "http://localhost:3000",
     renewalSecret: process.env.RENEWAL_SECRET?.trim() ?? "",
+    sepayApiToken: process.env.SEPAY_API_TOKEN?.trim() ?? "",
+    sepayApiBaseUrl: (process.env.SEPAY_API_BASE_URL ?? "https://userapi.sepay.vn/v2").replace(/\/$/, ""),
     geminiApiKey: process.env.GEMINI_API_KEY ?? "",
     workoutAiModel: process.env.WORKOUT_AI_MODEL ?? "gemini-3.8-flash",
 };

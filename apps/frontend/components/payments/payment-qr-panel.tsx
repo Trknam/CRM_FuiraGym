@@ -28,7 +28,9 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
     const amount = Math.round(Number(values?.amount ?? 0));
     const memberId = String(values?.memberId ?? "");
     const memberName = String(values?.memberName ?? "").trim();
-    const content = `THANH TOAN ${paymentId.slice(-8).toUpperCase()}`.slice(0, 25);
+    const savedCode = String(values?.note ?? "").match(/SEPAY_CODE:([A-Z0-9]+)/i)?.[1];
+    const usesSevqrPrefix = String(values?.note ?? "").includes("SEPAY_PREFIX:SEVQR");
+    const content = savedCode ? (usesSevqrPrefix ? `SEVQR ${savedCode}` : savedCode) : "";
 
     useEffect(() => {
         if (!values || !paymentId || !mode) return;
@@ -36,19 +38,9 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
 
         async function load() {
             try {
-                const [settingsResponse, membersResponse] = await Promise.all([
-                    fetch("/api/settings", { cache: "no-store" }),
-                    fetch("/api/members", { cache: "no-store" }),
-                ]);
-                const settingsJson = settingsResponse.ok ? await settingsResponse.json() : { data: [] };
+                const membersResponse = await fetch("/api/members", { cache: "no-store" });
                 const membersJson = membersResponse.ok ? await membersResponse.json() : { data: [] };
-                const settings = Array.isArray(settingsJson.data) ? settingsJson.data : [];
-                const get = (name: string) =>
-                    settings.find((item: { name: string }) => item.name === name)?.value ?? "";
                 if (!cancelled) {
-                    setBankId(get("PAYMENT_BANK_ID") || "MB");
-                    setAccountNo(get("PAYMENT_ACCOUNT_NO") || "0377433503");
-                    setAccountName(get("PAYMENT_ACCOUNT_NAME") || "Trần Khánh Nam");
                     setMembers(
                         Array.isArray(membersJson.data)
                             ? membersJson.data.filter(
@@ -61,13 +53,23 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
                 }
 
                 if (mode === "BANK_TRANSFER") {
+                    if (!savedCode) throw new Error("Giao dịch không có mã SePay hợp lệ. Vui lòng tạo giao dịch chuyển khoản mới.");
                     const response = await fetch(
-                        `/api/payments/qr?amount=${amount}&addInfo=${encodeURIComponent(content)}`,
+                        `/api/payments/qr?amount=${amount}&addInfo=${encodeURIComponent(savedCode ?? "")}${usesSevqrPrefix ? "" : "&legacy=1"}`,
                         { cache: "no-store" },
                     );
                     const json = await response.json();
                     if (!response.ok) throw new Error(json.message ?? "Không thể tạo QR.");
-                    if (!cancelled) setQrUrl(String(json.data.qrUrl));
+                    const qr = json.data ?? {};
+                    if (!qr.qrUrl || !qr.bankId || !qr.accountNo || !qr.accountName || qr.addInfo !== content) {
+                        throw new Error("Thông tin QR trả về không khớp mã thanh toán. Vui lòng tạo lại giao dịch.");
+                    }
+                    if (!cancelled) {
+                        setQrUrl(String(qr.qrUrl));
+                        setBankId(String(qr.bankId));
+                        setAccountNo(String(qr.accountNo));
+                        setAccountName(String(qr.accountName));
+                    }
                 }
             } catch (err) {
                 if (!cancelled)
@@ -79,19 +81,25 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
         return () => {
             cancelled = true;
         };
-    }, [amount, content, mode, paymentId, values]);
+    }, [amount, content, mode, paymentId, values, savedCode]);
 
     async function confirmPayment() {
         if (!paymentId) return;
         setBusy(true);
         setError("");
         try {
-            const response = await fetch(`/api/payments/${paymentId}/confirm`, {
+            const endpoint = mode === "BANK_TRANSFER"
+                ? `/api/payments/${paymentId}/reconcile-sepay`
+                : `/api/payments/${paymentId}/confirm`;
+            const response = await fetch(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
             });
             const json = await response.json();
             if (!response.ok) throw new Error(json.message ?? "Không thể xác nhận thanh toán.");
+            if (mode === "BANK_TRANSFER" && json.data?.status !== "PAID") {
+                throw new Error(json.message ?? "SePay chưa ghi nhận khoản tiền này. Giao dịch vẫn đang chờ.");
+            }
             onConfirmed(json.data);
             onClose();
         } catch (err) {
@@ -163,6 +171,10 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
                                         src={qrUrl}
                                         alt="VietQR thanh toán"
                                         className="h-64 w-64 object-contain"
+                                        onError={() => {
+                                            setQrUrl("");
+                                            setError("Không tải được ảnh QR. Hãy đóng và mở lại giao dịch để tạo mã mới.");
+                                        }}
                                     />
                                 ) : (
                                     <div className="text-center text-sm text-slate-500">
@@ -186,7 +198,7 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
                                     </div>
                                     <div className="rounded-2xl border p-4">
                                         <div className="text-xs text-slate-500">Ngân hàng</div>
-                                        <div className="mt-1 font-bold">{bankId} Bank</div>
+                                        <div className="mt-1 font-bold">{bankId.toUpperCase() === "ICB" ? "VietinBank (ICB)" : bankId}</div>
                                     </div>
                                 </div>
                                 <div className="rounded-2xl border p-4">
@@ -198,8 +210,8 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
                                     </div>
                                 </div>
                                 <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                                    Giao dịch chỉ được ghi nhận sau khi hội viên <b>quét mã QR</b>.
-                                    Hiện tại hệ thống chưa kết nối kiểm tra tiền về ngân hàng.
+                                    Gym CRM sẽ chỉ ghi nhận thanh toán khi SePay xác nhận đúng mã nội dung,
+                                    số tiền và tài khoản nhận tiền.
                                 </div>
                             </div>
                         </div>
@@ -215,7 +227,7 @@ export function PaymentQrPanel({ values, paymentId, mode, onClose, onConfirmed }
                                 onClick={() => void confirmPayment()}
                             >
                                 <Check size={16} />
-                                {busy ? "Đang cập nhật..." : "Hội viên đã quét QR"}
+                                {busy ? "Đang kiểm tra..." : "Kiểm tra tiền về SePay"}
                             </button>
                         </div>
                     </div>

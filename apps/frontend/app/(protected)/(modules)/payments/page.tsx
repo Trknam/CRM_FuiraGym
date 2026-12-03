@@ -32,6 +32,7 @@ export default function PaymentsPage() {
                 values: {
                     ...values,
                     memberName: String(saved.member ?? ""),
+                    note: String(saved.note ?? ""),
                 },
                 paymentId: saved.id,
                 mode: values.method === "Thẻ" ? "CARD" : "BANK_TRANSFER",
@@ -55,6 +56,17 @@ export default function PaymentsPage() {
                         type: "select",
                         optionsEndpoint: "/api/members",
                     },
+                    {
+                        key: "membershipId",
+                        label: "Gói tập cần thanh toán",
+                        type: "select",
+                        required: true,
+                        optionsEndpoint: "/api/payments/memberships",
+                        optionLabel: (item) =>
+                            String(item.memberName ?? "Hội viên") + " – " +
+                            String(item.packageName ?? "Gói tập") + " (" +
+                            String(item.startDate ?? "") + " → " + String(item.endDate ?? "") + ")",
+                    },
                     { key: "amount", label: "Số tiền (VNĐ)", type: "number", required: true },
                     {
                         key: "method",
@@ -76,7 +88,8 @@ export default function PaymentsPage() {
                         hiddenOnCreate: true,
                     },
                 ]}
-                columns={["member", "amount", "method", "status", "date"]}
+                columns={["member", "membership", "amount", "method", "status", "date"]}
+                columnLabels={{ membership: "Gói tập" }}
                 removeActionLabel="Xóa giao dịch"
                 removeConfirmMessage="Giao dịch này sẽ bị xóa khỏi lịch sử giao dịch. Thao tác này không thể hoàn tác. Bạn có chắc muốn tiếp tục?"
                 bulkActionLabel="Xóa giao dịch"

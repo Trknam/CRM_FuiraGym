@@ -7,18 +7,16 @@ type Setting = { id: string; name: string; value: string; group: string };
 type Center = { id: string; code: string; name: string; address: string | null; phone: string | null; email: string | null };
 
 const paymentFields = [
-    { name: "PAYMENT_BANK_ID", label: "Ngân hàng", placeholder: "MB", defaultValue: "MB" },
+    { name: "PAYMENT_BANK_ID", label: "Mã ngân hàng", placeholder: "Ví dụ: ICB (VietinBank)" },
     {
         name: "PAYMENT_ACCOUNT_NO",
         label: "Số tài khoản",
-        placeholder: "0377433503",
-        defaultValue: "0377433503",
+        placeholder: "Nhập số tài khoản nhận tiền",
     },
     {
         name: "PAYMENT_ACCOUNT_NAME",
         label: "Tên tài khoản",
-        placeholder: "Trần Khánh Nam",
-        defaultValue: "Trần Khánh Nam",
+        placeholder: "Nhập tên chủ tài khoản",
     },
 ];
 
@@ -47,7 +45,7 @@ export default function GeneralSettingsPage() {
                 Object.fromEntries(
                     paymentFields.map((field) => [
                         field.name,
-                        data.find((item) => item.name === field.name)?.value ?? field.defaultValue,
+                        data.find((item) => item.name === field.name)?.value ?? "",
                     ]),
                 ),
             );
@@ -166,9 +164,6 @@ export default function GeneralSettingsPage() {
                             <p className="mt-1 text-sm text-[var(--muted)]">
                                 Tài khoản dùng để nhận chuyển khoản và tạo mã VietQR.
                             </p>
-                        </div>
-                        <div className="rounded-xl bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700">
-                            MB Bank
                         </div>
                     </div>
                 </div>

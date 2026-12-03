@@ -73,6 +73,7 @@ export function MemberPortal() {
     const [error, setError] = useState("");
     const [renewing, setRenewing] = useState(false);
     const [renewal, setRenewal] = useState<any | null>(null);
+    const [checkingRenewal, setCheckingRenewal] = useState(false);
     const [editingProfile, setEditingProfile] = useState(false);
     const [savingProfile, setSavingProfile] = useState(false);
     const [generatingWorkout, setGeneratingWorkout] = useState(false);
@@ -132,6 +133,44 @@ export function MemberPortal() {
             setError(e instanceof Error ? e.message : "Không thể đăng ký gia hạn.");
         } finally {
             setRenewing(false);
+        }
+    }
+
+    async function openPaymentCheckout(payment: any) {
+        setRenewing(true);
+        setError("");
+        try {
+            const response = await fetch(`/api/member-portal/payments/${encodeURIComponent(payment.id)}/checkout`, {
+                method: "POST",
+                credentials: "include",
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message ?? "Không thể mở mã thanh toán.");
+            setRenewal({ ...payload.data, title: "Thanh toán khoản đang chờ" });
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Không thể mở mã thanh toán.");
+        } finally {
+            setRenewing(false);
+        }
+    }
+
+    async function checkRenewalPayment() {
+        if (!renewal?.paymentId) return;
+        setCheckingRenewal(true);
+        setError("");
+        try {
+            const response = await fetch(`/api/member-portal/payments/${encodeURIComponent(renewal.paymentId)}/check`, {
+                method: "POST",
+                credentials: "include",
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message ?? "Không thể kiểm tra giao dịch.");
+            setRenewal((current: any) => ({ ...current, status: payload.data.status, message: payload.message }));
+            if (payload.data.status === "PAID") await load();
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Không thể kiểm tra giao dịch.");
+        } finally {
+            setCheckingRenewal(false);
         }
     }
 
@@ -400,10 +439,10 @@ export function MemberPortal() {
                 </section>
 
                 <section id="payments" className="card scroll-mt-6 overflow-hidden">
-                    <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử thanh toán</h2><p className="mt-1 text-sm text-[var(--muted)]">{data.payments.length} giao dịch được API trả về.</p></div>
-                    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th></tr></thead><tbody>
-                        {data.payments.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{formatDate(item.paidAt ?? item.createdAt)}</td><td className="px-5 py-3 font-medium">{formatMoney(item.amount)}</td><td className="px-5 py-3">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</td><td className="px-5 py-3"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span></td></tr>)}
-                        {data.payments.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có giao dịch.</td></tr>}
+                    <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử thanh toán</h2><p className="mt-1 text-sm text-[var(--muted)]">Xem chi tiết từng khoản và mở lại mã QR cho khoản chuyển khoản đang chờ.</p></div>
+                    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Gói tập</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3">Thao tác</th></tr></thead><tbody>
+                        {data.payments.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{formatDate(item.paidAt ?? item.createdAt)}</td><td className="px-5 py-3">{item.packageName ?? item.membership?.package?.name ?? "—"}</td><td className="px-5 py-3 font-medium">{formatMoney(item.amount)}</td><td className="px-5 py-3">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</td><td className="px-5 py-3"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span></td><td className="px-5 py-3">{item.status === "PENDING" && item.method === "BANK_TRANSFER" ? <button className="btn btn-primary whitespace-nowrap" disabled={renewing} onClick={() => void openPaymentCheckout(item)}><CreditCard size={15} /> Xem mã QR / Thanh toán</button> : <span className="text-xs text-[var(--muted)]">—</span>}</td></tr>)}
+                        {data.payments.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có giao dịch.</td></tr>}
                     </tbody></table></div>
                     
                 </section>
@@ -480,12 +519,14 @@ export function MemberPortal() {
             {renewal && (
                 <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
                     <div className="card w-full max-w-md p-6">
-                        <h2 className="text-xl font-bold">Đăng ký gia hạn</h2>
+                        <h2 className="text-xl font-bold">{renewal.title ?? "Thanh toán gia hạn"}</h2>
                         <p className="mt-2 text-sm text-[var(--muted)]">{renewal.message}</p>
                         <div className="mt-5 rounded-xl bg-[var(--surface-subtle)] p-4 text-sm"><div className="flex justify-between"><span>Gói</span><strong>{renewal.packageName}</strong></div><div className="mt-2 flex justify-between"><span>Số tiền</span><strong>{formatMoney(renewal.amount)}</strong></div>{renewal.expiresAt && <div className="mt-2 flex justify-between"><span>Hạn thanh toán</span><strong>{new Date(renewal.expiresAt).toLocaleTimeString("vi-VN")}</strong></div>}</div>
                         {renewal.qrUrl && <img src={renewal.qrUrl} alt="QR thanh toán gia hạn" className="mx-auto mt-5 h-56 w-56 rounded-xl border p-2" />}
                         {renewal.accountNo && <div className="mt-4 text-center text-sm"><div className="font-semibold">{renewal.bankId} · {renewal.accountNo}</div><div className="mt-1 text-[var(--muted)]">{renewal.accountName}</div><div className="mt-1 text-xs text-[var(--muted)]">Nội dung: {renewal.addInfo}</div></div>}
-                        <button className="btn btn-secondary mt-5 w-full" onClick={() => setRenewal(null)}>Đóng</button>
+                        {renewal.status !== "PAID" && <button className="btn btn-primary mt-5 w-full" disabled={checkingRenewal} onClick={() => void checkRenewalPayment()}>{checkingRenewal ? "Đang kiểm tra SePay..." : "Tôi đã chuyển khoản – Kiểm tra thanh toán"}</button>}
+                        {renewal.status === "PAID" && <div className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">Đã nhận thanh toán. Gói tập đã được gia hạn.</div>}
+                        <button className="btn btn-secondary mt-3 w-full" onClick={() => setRenewal(null)}>Đóng</button>
                     </div>
                 </div>
             )}

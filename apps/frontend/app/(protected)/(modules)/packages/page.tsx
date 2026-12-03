@@ -9,7 +9,7 @@ export default function PackagesPage() {
             moduleKey="packages"
             fields={[
                 { key: "name", label: "Tên gói", required: true },
-                { key: "duration", label: "Thời hạn (tháng)", type: "number", required: true },
+                { key: "duration", label: "Thời hạn", type: "duration", required: true },
                 { key: "price", label: "Giá (VNĐ)", type: "number", required: true },
                 {
                     key: "status",

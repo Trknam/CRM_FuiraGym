@@ -19,7 +19,7 @@ import { PageTitle } from "@/components/ui/page-title";
 export type Field = {
     key: string;
     label: string;
-    type?: "text" | "number" | "date" | "datetime-local" | "select";
+    type?: "text" | "number" | "date" | "datetime-local" | "select" | "duration";
     options?: string[];
     optionsEndpoint?: string;
     allowEmptyOption?: boolean;
@@ -388,14 +388,24 @@ export function CrudModulePage({
         event.preventDefault();
         setSaving(true);
         setError("");
-        const data = new FormData(event.currentTarget);
-        const values: Record<string, string | number> = {};
-        fields.forEach((field) => {
-            const raw = String(data.get(field.key) ?? "").trim();
-            values[field.key] = field.type === "number" ? Number(raw) : raw;
-        });
-
         try {
+            const data = new FormData(event.currentTarget);
+            const values: Record<string, string | number> = {};
+            fields.forEach((field) => {
+                if (field.type === "duration") {
+                    const days = String(data.get("durationDays") ?? "").trim();
+                    const months = String(data.get("durationMonths") ?? "").trim();
+                    const years = String(data.get("durationYears") ?? "").trim();
+                    const populated = [days, months, years].filter((value) => value !== "");
+                    if (populated.length !== 1 || !/^\d+$/.test(populated[0]) || Number(populated[0]) <= 0) {
+                        throw new Error("Chỉ nhập một trong ba ô Ngày, Tháng hoặc Năm với số nguyên lớn hơn 0.");
+                    }
+                    values.durationDays = Number(days || 0) + Number(months || 0) * 30 + Number(years || 0) * 365;
+                    return;
+                }
+                const raw = String(data.get(field.key) ?? "").trim();
+                values[field.key] = field.type === "number" ? Number(raw) : raw;
+            });
             if (!editing && onCreate) {
                 const saved = await onCreate(values);
                 if (saved) {
@@ -743,7 +753,34 @@ export function CrudModulePage({
                                             {field.required && (
                                                 <span className="text-red-500"> *</span>
                                             )}
-                                            {field.type === "select" || field.optionsEndpoint ? (
+                                            {field.type === "duration" ? (
+                                                <div className="mt-2 grid grid-cols-3 gap-2">
+                                                    {([
+                                                        ["durationDays", "Ngày", 1],
+                                                        ["durationMonths", "Tháng", 30],
+                                                        ["durationYears", "Năm", 365],
+                                                    ] as const).map(([name, label, factor]) => {
+                                                        const durationDays = Number(editing?.durationDays ?? 0);
+                                                        const selectedFactor = durationDays % 365 === 0 ? 365 : durationDays % 30 === 0 ? 30 : 1;
+                                                        const current = durationDays > 0 && factor === selectedFactor
+                                                            ? String(durationDays / factor)
+                                                            : "";
+                                                        return (
+                                                            <div key={name}>
+                                                                <span className="text-xs font-medium text-[var(--muted)]">{label}</span>
+                                                                <input
+                                                                    name={name}
+                                                                    type="number"
+                                                                    min="1"
+                                                                    step="1"
+                                                                    defaultValue={current}
+                                                                    className="field mt-1"
+                                                                />
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            ) : field.type === "select" || field.optionsEndpoint ? (
                                                 <>
                                                     <select
                                                         required={field.required}

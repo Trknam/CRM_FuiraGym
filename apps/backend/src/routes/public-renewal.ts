@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../db/prisma";
 import { env } from "../config/env";
 import { verifyRenewalToken } from "../services/renewal-token";
+import { assertSePayReceivingAccount, createSePayPaymentCode, createVietQrUrl, formatSePayTransferContent, normalizeVietQrBankId } from "../services/sepay-reconciliation";
 
 export const publicRenewalRoutes = Router();
 
@@ -30,23 +31,7 @@ const PAYMENT_WINDOW_MS = 7 * 60 * 1000;
 //   // return res.json({ received: true });
 // });
 
-function qrUrl(bankId: string, accountNo: string, accountName: string, amount: number, addInfo: string) {
-  const params = new URLSearchParams({
-    amount: String(Math.round(amount)),
-    addInfo: addInfo.slice(0, 25),
-    accountName,
-  });
-  return (
-    "https://img.vietqr.io/image/" +
-    encodeURIComponent(bankId) +
-    "-" +
-    encodeURIComponent(accountNo) +
-    "-compact2.png?" +
-    params.toString()
-  );
-}
-
-async function getPaymentQr(branchId: string, amount: number, memberCode: string) {
+async function getPaymentQr(branchId: string, amount: number, paymentCode: string) {
   const rows = await prisma.gymSetting.findMany({
     where: {
       branchId,
@@ -58,12 +43,14 @@ async function getPaymentQr(branchId: string, amount: number, memberCode: string
   const accountNo = String(map.get("PAYMENT_ACCOUNT_NO") ?? "").trim();
   const accountName = String(map.get("PAYMENT_ACCOUNT_NAME") ?? "").trim();
   if (!bankId || !accountNo || !accountName) {
-    throw new Error("Chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ trung tâm.");
+    throw Object.assign(new Error("Chưa cấu hình đầy đủ ngân hàng, số tài khoản và tên chủ tài khoản nhận tiền."), { status: 503 });
   }
-  const addInfo = ("FU" + memberCode + " GIA HAN").slice(0, 25);
+  await assertSePayReceivingAccount(accountNo, bankId, accountName);
+  const normalizedBankId = normalizeVietQrBankId(bankId);
+  const addInfo = formatSePayTransferContent(paymentCode);
   return {
-    qrUrl: qrUrl(bankId, accountNo, accountName, amount, addInfo),
-    bankId,
+    qrUrl: createVietQrUrl(normalizedBankId, accountNo, accountName, amount, addInfo),
+    bankId: normalizedBankId,
     accountNo,
     accountName,
     addInfo,
@@ -107,10 +94,11 @@ publicRenewalRoutes.post("/:membershipId", async (req, res) => {
     }
 
     const expiresAt = new Date(Date.now() + PAYMENT_WINDOW_MS);
+    const paymentCode = createSePayPaymentCode();
     const qr = await getPaymentQr(
       membership.member.branchId,
       Number(membership.package.price),
-      membership.member.memberCode,
+      paymentCode,
     );
     await prisma.payment.updateMany({
       where: { membershipId, status: "PENDING", note: { startsWith: "RENEWAL:" } },
@@ -125,7 +113,7 @@ publicRenewalRoutes.post("/:membershipId", async (req, res) => {
         method: "BANK_TRANSFER",
         status: "PENDING",
         expiresAt,
-        note: "RENEWAL:" + membershipId,
+        note: "RENEWAL:" + membershipId + "|SEPAY_CODE:" + paymentCode + "|SEPAY_PREFIX:SEVQR",
       },
     });
     return res.json({
@@ -141,9 +129,8 @@ publicRenewalRoutes.post("/:membershipId", async (req, res) => {
     });
   } catch (error) {
     console.error("[renewal] create payment failed", error);
-    if (error instanceof Error && error.message.includes("Chưa cấu hình tài khoản nhận tiền")) {
-      return res.status(503).json({ message: error.message });
-    }
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
     return res.status(500).json({ message: "Không thể tạo yêu cầu thanh toán gia hạn." });
   }
 });
@@ -190,7 +177,7 @@ publicRenewalRoutes.post("/:membershipId/payment", async (req, res) => {
     const reported = await prisma.$transaction(async (tx) => {
       const changed = await tx.payment.updateMany({
         where: { id: payment.id, status: "PENDING", note: payment.note },
-        data: { note: "RENEWAL:" + membershipId + ":MEMBER_REPORTED_PAID:" + reportedAt.toISOString() },
+        data: { note: (payment.note ?? "RENEWAL:" + membershipId) + "|MEMBER_REPORTED_PAID:" + reportedAt.toISOString() },
       });
       if (changed.count !== 1) return false;
       if (admins.length) {

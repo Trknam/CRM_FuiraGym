@@ -131,7 +131,7 @@ exports.membersRoutes.get("/", async (req, res) => {
         const members = await prisma_1.prisma.member.findMany({
             where: { branchId },
             orderBy: { createdAt: "desc" },
-            include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
+            include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
         });
         const data = members.map(mapMember);
         await (0, valkey_1.cacheSet)(key, data, 60);
@@ -163,7 +163,7 @@ exports.membersRoutes.get("/search", async (req, res) => {
             },
             orderBy: { createdAt: "desc" },
             take: 20,
-            include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
+            include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
         });
         return res.json({ data: members.map(mapMember) });
     }
@@ -282,7 +282,7 @@ exports.membersRoutes.post("/", async (req, res) => {
                     throw new Error("INVALID_MEMBERSHIP_DATES");
                 await tx.membership.create({ data: { memberId: created.id, packageId: pkg.id, startDate, endDate, price: pkg.price, status: resolveMembershipStatus(body.membershipStatus, endDate, "ACTIVE") } });
             }
-            return tx.member.findUniqueOrThrow({ where: { id: created.id }, include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
+            return tx.member.findUniqueOrThrow({ where: { id: created.id }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
         }, { isolationLevel: "Serializable" });
         await invalidate(branchId);
         await safeRecordActivity({
@@ -329,7 +329,7 @@ exports.membersRoutes.patch("/", async (req, res) => {
         const branchId = await (0, branches_1.defaultBranchId)(req);
         if (!id)
             return res.status(400).json({ message: "Thiếu mã hội viên." });
-        const existing = await prisma_1.prisma.member.findFirst({ where: { id, branchId }, include: { memberships: { orderBy: { endDate: "desc" }, take: 1 }, user: { select: { id: true } } } });
+        const existing = await prisma_1.prisma.member.findFirst({ where: { id, branchId }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1 }, user: { select: { id: true } } } });
         if (!existing)
             return res.status(404).json({ message: "Không tìm thấy hội viên." });
         const fullName = String(body.name ?? existing.fullName).trim();
@@ -362,6 +362,7 @@ exports.membersRoutes.patch("/", async (req, res) => {
             nextMemberStatus === "INACTIVE" &&
             Boolean(email);
         let upgradeAmount = 0;
+        let upgradePaymentId = null;
         const updated = await prisma_1.prisma.$transaction(async (tx) => {
             const txExistingPhones = await tx.member.findMany({ where: { branchId, id: { not: id } }, select: { phone: true } });
             if (txExistingPhones.some((item) => (0, auth_1.normalizePhone)(item.phone) === phone))
@@ -401,31 +402,42 @@ exports.membersRoutes.patch("/", async (req, res) => {
                 if (endDate <= startDate)
                     throw new Error("INVALID_MEMBERSHIP_DATES");
                 if (currentMembership && !isNewMembership) {
-                    await tx.membership.update({
-                        where: { id: currentMembership.id },
-                        data: {
-                            packageId: pkg.id,
-                            startDate,
-                            endDate,
-                            price: pkg.price,
-                            status: resolveMembershipStatus(body.membershipStatus, endDate, "ACTIVE"),
-                            renewalReminderSentAt: null,
-                        },
-                    });
-                    // Nâng cấp gói chỉ thu phần chênh lệch. Khoản đã thanh toán cho gói cũ
-                    // không bị thu lại; Payment mới chỉ ghi nhận phần tiền tăng thêm.
+                    // Giữ nguyên membership cũ để các hóa đơn trước đây không bị đổi
+                    // ngược tên gói. Membership mới ở trạng thái hủy cho đến khi thu đủ tiền.
                     if (upgradeAmount > 0) {
-                        await tx.payment.create({
+                        const pendingUpgrade = await tx.payment.findFirst({
+                            where: { memberId: id, status: "PENDING", note: { startsWith: "UPGRADE_PENDING:" } },
+                            select: { id: true },
+                        });
+                        if (pendingUpgrade)
+                            throw new Error("UPGRADE_PAYMENT_PENDING");
+                        const targetMembership = await tx.membership.create({
+                            data: {
+                                memberId: id,
+                                packageId: pkg.id,
+                                startDate,
+                                endDate,
+                                price: pkg.price,
+                                status: "CANCELLED",
+                                note: "UPGRADE_PENDING_FROM:" + currentMembership.id,
+                            },
+                        });
+                        const payment = await tx.payment.create({
                             data: {
                                 branchId,
                                 memberId: id,
-                                membershipId: currentMembership.id,
+                                membershipId: targetMembership.id,
                                 amount: upgradeAmount,
-                                method: "BANK_TRANSFER",
-                                status: "PAID",
-                                paidAt: new Date(),
-                                note: "UPGRADE:" + currentMembership.price + "->" + pkg.price,
+                                method: "CASH",
+                                status: "PENDING",
+                                note: "UPGRADE_PENDING:" + currentMembership.id + "|TARGET_MEMBERSHIP:" + targetMembership.id,
                             },
+                        });
+                        upgradePaymentId = payment.id;
+                    }
+                    else {
+                        await tx.membership.create({
+                            data: { memberId: id, packageId: pkg.id, startDate, endDate, price: pkg.price, status: "ACTIVE", renewalReminderSentAt: null },
                         });
                     }
                 }
@@ -440,7 +452,7 @@ exports.membersRoutes.patch("/", async (req, res) => {
                 // Ngày bắt đầu/kết thúc không còn là trường người dùng chỉnh thủ công khi sửa.
                 await tx.membership.update({ where: { id: currentMembership.id }, data: { status: resolveMembershipStatus(body.membershipStatus, currentMembership.endDate, currentMembership.status), renewalReminderSentAt: null } });
             }
-            return tx.member.findUniqueOrThrow({ where: { id }, include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
+            return tx.member.findUniqueOrThrow({ where: { id }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
         }, { isolationLevel: "Serializable" });
         await invalidate(branchId);
         await safeRecordActivity({
@@ -451,6 +463,17 @@ exports.membersRoutes.patch("/", async (req, res) => {
             targetName: updated.fullName,
             branchId,
         });
+        if (upgradePaymentId) {
+            await safeRecordActivity({
+                req,
+                action: "đã tạo yêu cầu thu chênh lệch nâng cấp gói",
+                entity: "payment",
+                entityId: upgradePaymentId,
+                targetName: updated.fullName,
+                branchId,
+                details: "Số tiền chờ thu: " + upgradeAmount.toLocaleString("vi-VN") + " VNĐ; phương thức thu tại quầy: tiền mặt.",
+            });
+        }
         let emailSent = null;
         if (shouldSendPausedEmail) {
             try {
@@ -464,12 +487,13 @@ exports.membersRoutes.patch("/", async (req, res) => {
         const responseData = {
             ...mapMember(updated),
             upgradeAmount,
+            upgradePaymentId,
         };
         return res.json({
             data: responseData,
             emailSent,
             message: upgradeAmount > 0
-                ? "Đổi gói thành công. Số tiền chênh lệch cần thu: " + upgradeAmount.toLocaleString("vi-VN") + " VNĐ."
+                ? "Đã tạo yêu cầu thu chênh lệch " + upgradeAmount.toLocaleString("vi-VN") + " VNĐ. Gói cũ vẫn có hiệu lực cho đến khi nhân viên xác nhận đã nhận đủ tiền mặt."
                 : undefined,
         });
     }
@@ -487,6 +511,8 @@ exports.membersRoutes.patch("/", async (req, res) => {
             return res.status(400).json({ message: "Gói tập không hợp lệ hoặc đã ngừng bán." });
         if (error instanceof Error && error.message === "PACKAGE_DOWNGRADE_NOT_ALLOWED")
             return res.status(400).json({ message: "Không hỗ trợ đổi từ gói hiện tại xuống gói có giá thấp hơn hoặc bằng. Hội viên chỉ được nâng cấp lên gói đắt hơn." });
+        if (error instanceof Error && error.message === "UPGRADE_PAYMENT_PENDING")
+            return res.status(409).json({ message: "Hội viên đang có yêu cầu nâng cấp chờ thanh toán. Hãy xác nhận hoặc hủy giao dịch đó trước khi tạo yêu cầu mới." });
         if (error instanceof Error && error.message === "INVALID_MEMBERSHIP_DATES")
             return res.status(400).json({ message: "Ngày bắt đầu và ngày hết hạn không hợp lệ." });
         return res.status(500).json({ message: "Không thể cập nhật hội viên." });
@@ -505,7 +531,7 @@ exports.membersRoutes.delete("/", async (req, res) => {
         await prisma_1.prisma.member.updateMany({ where: { id: { in: existing.map((item) => item.id) }, branchId }, data: { status: "INACTIVE" } });
         const updated = await prisma_1.prisma.member.findMany({
             where: { id: { in: existing.map((item) => item.id) }, branchId },
-            include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
+            include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
         });
         await invalidate(branchId);
         for (const item of updated) {

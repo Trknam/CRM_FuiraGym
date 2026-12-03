@@ -8,10 +8,13 @@ import { recordActivity } from "../services/activity";
 
 export const packagesRoutes = Router();
 const label = (s: string) => (s === "ACTIVE" ? "Đang bán" : "Tạm dừng");
+const formatDuration = (days: number) =>
+    days % 365 === 0 ? `${days / 365} năm` : days % 30 === 0 ? `${days / 30} tháng` : `${days} ngày`;
 const map = (x: any) => ({
     id: x.id,
     name: x.name,
-    duration: Math.round(x.durationDays / 30),
+    duration: formatDuration(x.durationDays),
+    durationDays: x.durationDays,
     price: Number(x.price),
     status: label(x.status),
 });
@@ -48,13 +51,13 @@ packagesRoutes.post("/", async (req, res) => {
         const b = req.body ?? {};
         const ids = await getAccessibleBranchIds(req);
         const branchId = await defaultBranchId(req);
-        const duration = Number(b.duration);
+        const durationDays = Number(b.durationDays ?? (Number(b.duration) * 30));
         const price = Number(b.price);
         if (
             !branchId ||
             !String(b.name ?? "").trim() ||
-            !Number.isInteger(duration) ||
-            duration <= 0 ||
+            !Number.isSafeInteger(durationDays) ||
+            durationDays <= 0 ||
             !Number.isFinite(price) ||
             price < 0
         )
@@ -67,7 +70,7 @@ packagesRoutes.post("/", async (req, res) => {
                 branchId,
                 code: `PKG-${String(count + 1).padStart(4, "0")}`,
                 name: String(b.name).trim(),
-                durationDays: duration * 30,
+                durationDays,
                 price,
                 status: b.status === "Tạm dừng" ? "INACTIVE" : "ACTIVE",
             },
@@ -94,12 +97,12 @@ packagesRoutes.patch("/", async (req, res) => {
             where: { id: String(b.id), ...(ids === null ? {} : { branchId: { in: ids } }) },
         });
         if (!existing) return res.status(404).json({ message: "Không tìm thấy gói tập." });
-        const duration = Number(b.duration ?? existing.durationDays / 30);
+        const durationDays = Number(b.durationDays ?? (b.duration !== undefined ? Number(b.duration) * 30 : existing.durationDays));
         const price = Number(b.price ?? existing.price);
         if (
             !String(b.name ?? existing.name).trim() ||
-            !Number.isInteger(duration) ||
-            duration <= 0 ||
+            !Number.isSafeInteger(durationDays) ||
+            durationDays <= 0 ||
             !Number.isFinite(price) ||
             price < 0
         )
@@ -108,7 +111,7 @@ packagesRoutes.patch("/", async (req, res) => {
             where: { id: existing.id },
             data: {
                 name: String(b.name ?? existing.name).trim(),
-                durationDays: duration * 30,
+                durationDays,
                 price,
                 status: b.status === "Tạm dừng" ? "INACTIVE" : "ACTIVE",
             },

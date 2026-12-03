@@ -45,7 +45,7 @@ export async function confirmRenewalPayment(paymentId: string, branchIds: string
 
     const updatedPayment = await tx.payment.findUniqueOrThrow({
       where: { id: payment.id },
-      include: { member: true },
+      include: { member: true, membership: { include: { package: true } } },
     });
 
     await tx.membership.update({

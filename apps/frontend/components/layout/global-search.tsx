@@ -83,7 +83,7 @@ export function GlobalSearch() {
             const sources: Array<{ endpoint: string; type: SearchItem["type"]; href: string; getLabel: (x: Record<string, unknown>) => string; getDescription: (x: Record<string, unknown>) => string }> = [
                 { endpoint: `/api/members/search?q=${encodeURIComponent(query)}`, type: "Hội viên", href: "/members", getLabel: (x) => String(x.name ?? "Hội viên"), getDescription: (x) => `${x.memberCode ?? ""} · ${x.phone ?? ""} · ${x.package ?? "Chưa có gói"}` },
                 { endpoint: "/api/leads", type: "Lead", href: "/leads", getLabel: (x) => String(x.name ?? "Lead"), getDescription: (x) => `${x.phone ?? ""} · ${x.status ?? ""}` },
-                { endpoint: "/api/packages?status=all", type: "Gói tập", href: "/packages", getLabel: (x) => String(x.name ?? "Gói tập"), getDescription: (x) => `${Number(x.price ?? 0).toLocaleString("vi-VN")} VNĐ · ${x.duration ?? ""} tháng` },
+                { endpoint: "/api/packages?status=all", type: "Gói tập", href: "/packages", getLabel: (x) => String(x.name ?? "Gói tập"), getDescription: (x) => `${Number(x.price ?? 0).toLocaleString("vi-VN")} VNĐ · ${x.duration ?? ""}` },
                 { endpoint: "/api/trainers", type: "Trainer", href: "/trainers", getLabel: (x) => String(x.name ?? "Trainer"), getDescription: (x) => `${x.phone ?? ""} · ${x.specialty ?? ""}` },
                 { endpoint: "/api/exercises", type: "Bài tập", href: "/exercises", getLabel: (x) => String(x.name ?? "Bài tập"), getDescription: (x) => `${x.muscle ?? ""} · ${x.equipment ?? "Không yêu cầu"}` },
             ];

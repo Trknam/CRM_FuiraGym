@@ -40,7 +40,7 @@ async function confirmRenewalPayment(paymentId, branchIds) {
         }
         const updatedPayment = await tx.payment.findUniqueOrThrow({
             where: { id: payment.id },
-            include: { member: true },
+            include: { member: true, membership: { include: { package: true } } },
         });
         await tx.membership.update({
             where: { id: membership.id },

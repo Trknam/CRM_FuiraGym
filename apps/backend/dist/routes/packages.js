@@ -10,10 +10,12 @@ const branches_1 = require("../api/branches");
 const activity_1 = require("../services/activity");
 exports.packagesRoutes = (0, express_1.Router)();
 const label = (s) => (s === "ACTIVE" ? "Đang bán" : "Tạm dừng");
+const formatDuration = (days) => days % 365 === 0 ? `${days / 365} năm` : days % 30 === 0 ? `${days / 30} tháng` : `${days} ngày`;
 const map = (x) => ({
     id: x.id,
     name: x.name,
-    duration: Math.round(x.durationDays / 30),
+    duration: formatDuration(x.durationDays),
+    durationDays: x.durationDays,
     price: Number(x.price),
     status: label(x.status),
 });
@@ -51,12 +53,12 @@ exports.packagesRoutes.post("/", async (req, res) => {
         const b = req.body ?? {};
         const ids = await (0, authorization_1.getAccessibleBranchIds)(req);
         const branchId = await (0, branches_1.defaultBranchId)(req);
-        const duration = Number(b.duration);
+        const durationDays = Number(b.durationDays ?? (Number(b.duration) * 30));
         const price = Number(b.price);
         if (!branchId ||
             !String(b.name ?? "").trim() ||
-            !Number.isInteger(duration) ||
-            duration <= 0 ||
+            !Number.isSafeInteger(durationDays) ||
+            durationDays <= 0 ||
             !Number.isFinite(price) ||
             price < 0)
             return res.status(400).json({ message: "Thông tin gói tập không hợp lệ." });
@@ -68,7 +70,7 @@ exports.packagesRoutes.post("/", async (req, res) => {
                 branchId,
                 code: `PKG-${String(count + 1).padStart(4, "0")}`,
                 name: String(b.name).trim(),
-                durationDays: duration * 30,
+                durationDays,
                 price,
                 status: b.status === "Tạm dừng" ? "INACTIVE" : "ACTIVE",
             },
@@ -97,11 +99,11 @@ exports.packagesRoutes.patch("/", async (req, res) => {
         });
         if (!existing)
             return res.status(404).json({ message: "Không tìm thấy gói tập." });
-        const duration = Number(b.duration ?? existing.durationDays / 30);
+        const durationDays = Number(b.durationDays ?? (b.duration !== undefined ? Number(b.duration) * 30 : existing.durationDays));
         const price = Number(b.price ?? existing.price);
         if (!String(b.name ?? existing.name).trim() ||
-            !Number.isInteger(duration) ||
-            duration <= 0 ||
+            !Number.isSafeInteger(durationDays) ||
+            durationDays <= 0 ||
             !Number.isFinite(price) ||
             price < 0)
             return res.status(400).json({ message: "Thông tin gói tập không hợp lệ." });
@@ -109,7 +111,7 @@ exports.packagesRoutes.patch("/", async (req, res) => {
             where: { id: existing.id },
             data: {
                 name: String(b.name ?? existing.name).trim(),
-                durationDays: duration * 30,
+                durationDays,
                 price,
                 status: b.status === "Tạm dừng" ? "INACTIVE" : "ACTIVE",
             },
