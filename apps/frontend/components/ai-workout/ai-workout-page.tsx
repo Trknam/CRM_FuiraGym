@@ -44,14 +44,13 @@ export function AIWorkoutPage() {
         <>
             <PageTitle
                 title="AI Workout Planner"
-                description="Vector Search + Rule Engine + AI cá nhân hóa kế hoạch tập"
+                description="Rule Engine lọc an toàn + pgvector tìm bài phù hợp + Gemini tạo kế hoạch"
             />
             <div className="px-5 pb-8 md:px-8">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e8ebf2] bg-white px-4 py-3">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e8ebf2] bg-white px-4 py-3 print:hidden">
                     <div className="flex flex-wrap items-center gap-3 text-xs text-[#667085]">
                         <span>
-                            <span className="font-semibold text-[#172033]">Luồng AI:</span> Vector
-                            Search → Rule Engine → Gemini API → Validation → PostgreSQL.
+                            <span className="font-semibold text-[#172033]">Luồng AI:</span> Rule Engine lọc an toàn → pgvector → Gemini API → Validation → PostgreSQL.
                         </span>
                         {retrieval ? (
                             <span
@@ -76,14 +75,16 @@ export function AIWorkoutPage() {
                 </div>
 
                 <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
-                    <WorkoutInputForm
-                        onGenerated={(value) => {
-                            setError("");
-                            setResult(value);
-                        }}
-                        onError={onError}
-                    />
-                    <section className="card p-5">
+                    <div className="print:hidden">
+                        <WorkoutInputForm
+                            onGenerated={(value) => {
+                                setError("");
+                                setResult(value);
+                            }}
+                            onError={onError}
+                        />
+                    </div>
+                    <section className="card p-5 print:border-0 print:p-0 print:shadow-none">
                         {error ? (
                             <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                                 {error}
@@ -103,8 +104,7 @@ export function AIWorkoutPage() {
                                         Workout Plan sẽ xuất hiện ở đây
                                     </h2>
                                     <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#667085]">
-                                        Hội viên → Semantic Search → Safety Rules → AI → Validation
-                                        → PostgreSQL.
+                                        Rule Engine lọc bài rủi ro → pgvector tìm bài phù hợp → AI tạo kế hoạch → kiểm tra → lưu PostgreSQL.
                                     </p>
                                 </div>
                             </div>

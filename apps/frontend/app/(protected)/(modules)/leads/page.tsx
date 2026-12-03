@@ -1,4 +1,5 @@
 import { CrudModulePage } from "@/components/modules/crud-module-page";
+import { UserRoundPlus } from "lucide-react";
 
 export default function LeadsPage() {
     return (
@@ -39,6 +40,13 @@ export default function LeadsPage() {
                 note: "Ghi chú",
             }}
             seed={[]}
+            rowAction={{
+                label: "Chuyển thành hội viên",
+                endpoint: "/api/leads/:id/convert",
+                method: "POST",
+                icon: <UserRoundPlus size={15} />,
+                confirmMessage: "Chuyển Lead này thành hội viên? Hệ thống sẽ giữ Lead và đánh dấu Đã chuyển đổi.",
+            }}
         />
     );
 }

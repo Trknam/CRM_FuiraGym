@@ -1,0 +1,63 @@
+@startuml
+!theme plain
+title FuiraGym - Catalog toàn bộ khối PlantUML theo mẫu
+
+actor "actor" as S1
+agent "agent" as S2
+artifact "artifact" as S3
+boundary "boundary" as S4
+card "card" as S5
+circle "circle" as S6
+cloud "cloud" as S7
+collections "collections" as S8
+component "component" as S9
+control "control" as S10
+database "database" as S11
+entity "entity" as S12
+file "file" as S13
+folder "folder" as S14
+frame "frame" as S15
+hexagon "hexagon" as S16
+interface "interface" as S17
+label "label" as S18
+node "node" as S19
+package "package" as S20
+person "person" as S21
+queue "queue" as S22
+rectangle "rectangle" as S23
+stack "stack" as S24
+storage "storage" as S25
+usecase "usecase" as S26
+
+S1 -[hidden]right- S2
+S2 -[hidden]right- S3
+S3 -[hidden]right- S4
+S4 -[hidden]right- S5
+S5 -[hidden]right- S6
+S6 -[hidden]right- S7
+S7 -[hidden]right- S8
+S8 -[hidden]right- S9
+S9 -[hidden]right- S10
+S10 -[hidden]right- S11
+S11 -[hidden]right- S12
+S12 -[hidden]right- S13
+S13 -[hidden]right- S14
+S14 -[hidden]right- S15
+S15 -[hidden]right- S16
+S16 -[hidden]right- S17
+S17 -[hidden]right- S18
+S18 -[hidden]right- S19
+S19 -[hidden]right- S20
+S20 -[hidden]right- S21
+S21 -[hidden]right- S22
+S22 -[hidden]right- S23
+S23 -[hidden]right- S24
+S24 -[hidden]right- S25
+S25 -[hidden]right- S26
+
+note bottom
+Phụ lục này sử dụng toàn bộ các khối đúng theo danh sách trong hình mẫu.
+Các sequence nghiệp vụ dùng actor/boundary/control/entity/database/queue/
+collections phù hợp để sơ đồ vẫn đúng ngữ nghĩa UML.
+end note
+@enduml

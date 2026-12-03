@@ -16,6 +16,7 @@ import { usersRoutes } from "./users";
 import { notificationsRoutes } from "./notifications";
 import { auditRoutes } from "./audit";
 import { publicRenewalRoutes } from "./public-renewal";
+import { memberPortalRoutes } from "./member-portal";
 import { prisma } from "../db/prisma";
 import { requireUser } from "../auth/authorization";
 import { getMainBranchId } from "../api/branches";
@@ -53,4 +54,5 @@ export function registerApiRoutes(app: Express) {
   app.use("/api/notifications", notificationsRoutes);
   app.use("/api/audit", auditRoutes);
   app.use("/api/public/renewal", publicRenewalRoutes);
+  app.use("/api/member-portal", memberPortalRoutes);
 }

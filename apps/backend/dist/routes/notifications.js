@@ -9,7 +9,7 @@ exports.notificationsRoutes.get("/", async (req, res) => {
     try {
         const user = await (0, authorization_1.requireUser)(req);
         const rows = await prisma_1.prisma.notification.findMany({
-            where: { userId: user.id },
+            where: { userId: user.id, ...(user.role === "MEMBER" ? { type: { not: "AUDIT" } } : {}) },
             orderBy: { createdAt: "desc" },
             take: 50,
         });

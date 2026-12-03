@@ -4,6 +4,7 @@ import { requirePermission, getAccessibleBranchIds } from "../auth/authorization
 import { cacheDelete, cacheGet, cacheSet } from "../cache/valkey";
 import { cacheKeys } from "../cache/keys";
 import { defaultBranchId } from "../api/branches";
+import { recordActivity } from "../services/activity";
 
 export const packagesRoutes = Router();
 const label = (s: string) => (s === "ACTIVE" ? "Đang bán" : "Tạm dừng");
@@ -75,6 +76,7 @@ packagesRoutes.post("/", async (req, res) => {
         await cacheDelete(cacheKeys.packages(branchId, "all"));
         await cacheDelete(cacheKeys.packages(branchId, "ACTIVE"));
         await cacheDelete(cacheKeys.packages(branchId, "INACTIVE"));
+        await recordActivity({ req, action: "đã tạo gói tập", entity: "package", entityId: row.id, targetName: row.name, branchId, details: "Thời hạn: " + row.durationDays + " ngày; giá: " + Number(row.price).toLocaleString("vi-VN") + " VNĐ." });
         return res.status(201).json({ data: map(row) });
     } catch (error) {
         const s = (error as any)?.status;
@@ -115,6 +117,7 @@ packagesRoutes.patch("/", async (req, res) => {
         await cacheDelete(cacheKeys.packages(existing.branchId, "all"));
         await cacheDelete(cacheKeys.packages(existing.branchId, "ACTIVE"));
         await cacheDelete(cacheKeys.packages(existing.branchId, "INACTIVE"));
+        await recordActivity({ req, action: "đã cập nhật gói tập", entity: "package", entityId: row.id, targetName: row.name, branchId: row.branchId, details: "Thời hạn: " + row.durationDays + " ngày; giá: " + Number(row.price).toLocaleString("vi-VN") + " VNĐ; trạng thái: " + row.status + "." });
         return res.json({ data: map(row) });
     } catch (error) {
         const s = (error as any)?.status;
@@ -141,6 +144,7 @@ packagesRoutes.delete("/", async (req, res) => {
             await cacheDelete(cacheKeys.packages(branchId, "ACTIVE"));
             await cacheDelete(cacheKeys.packages(branchId, "INACTIVE"));
         }
+        for (const item of existing) await recordActivity({ req, action: "đã tạm dừng gói tập", entity: "package", entityId: item.id, targetName: item.name, branchId: item.branchId });
         return res.json({ message: "Đã tạm dừng gói tập.", data: updated.map(map) });
     } catch (error) {
         const s = (error as any)?.status;

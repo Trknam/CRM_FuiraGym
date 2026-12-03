@@ -1,0 +1,217 @@
+@startuml
+!theme plain
+left to right direction
+
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundcorner 0
+skinparam entity {
+    BackgroundColor White
+    BorderColor Black
+    FontColor Black
+    FontSize 11
+}
+
+entity "USER" as User {
+    * id : UUID <<PK>>
+    --
+    email : VARCHAR
+    passwordHash : VARCHAR
+    name : VARCHAR
+    phone : VARCHAR
+    role : VARCHAR
+    status : VARCHAR
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "SESSION" as Session {
+    * id : UUID <<PK>>
+    --
+    userId : UUID <<FK>>
+    tokenHash : VARCHAR
+    expiresAt : TIMESTAMP
+    createdAt : TIMESTAMP
+}
+
+entity "MEMBER" as Member {
+    * id : UUID <<PK>>
+    --
+    memberCode : VARCHAR
+    name : VARCHAR
+    email : VARCHAR
+    phone : VARCHAR
+    dateOfBirth : DATE
+    gender : VARCHAR
+    address : VARCHAR
+    status : VARCHAR
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "GYM_PACKAGE" as GymPackage {
+    * id : UUID <<PK>>
+    --
+    name : VARCHAR
+    code : VARCHAR
+    description : TEXT
+    duration : INTEGER
+    price : DECIMAL
+    status : VARCHAR
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "MEMBERSHIP" as Membership {
+    * id : UUID <<PK>>
+    --
+    memberId : UUID <<FK>>
+    packageId : UUID <<FK>>
+    startDate : DATE
+    endDate : DATE
+    status : VARCHAR
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "PAYMENT" as Payment {
+    * id : UUID <<PK>>
+    --
+    memberId : UUID <<FK>>
+    membershipId : UUID <<FK>>
+    amount : DECIMAL
+    paymentMethod : VARCHAR
+    status : VARCHAR
+    transactionCode : VARCHAR
+    paidAt : TIMESTAMP
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "CHECK_IN" as CheckIn {
+    * id : UUID <<PK>>
+    --
+    memberId : UUID <<FK>>
+    method : VARCHAR
+    status : VARCHAR
+    checkInAt : TIMESTAMP
+    createdAt : TIMESTAMP
+}
+
+entity "LEAD" as Lead {
+    * id : UUID <<PK>>
+    --
+    name : VARCHAR
+    phone : VARCHAR
+    email : VARCHAR
+    source : VARCHAR
+    status : VARCHAR
+    note : TEXT
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "TRAINER_PROFILE" as TrainerProfile {
+    * id : UUID <<PK>>
+    --
+    userId : UUID <<FK>>
+    specialization : VARCHAR
+    experience : INTEGER
+    status : VARCHAR
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "CRM_ACTIVITY" as CrmActivity {
+    * id : UUID <<PK>>
+    --
+    leadId : UUID <<FK>>
+    memberId : UUID <<FK>>
+    userId : UUID <<FK>>
+    type : VARCHAR
+    status : VARCHAR
+    content : TEXT
+    scheduledAt : TIMESTAMP
+    completedAt : TIMESTAMP
+    createdAt : TIMESTAMP
+}
+
+entity "EXERCISE" as Exercise {
+    * id : UUID <<PK>>
+    --
+    name : VARCHAR
+    description : TEXT
+    muscleGroup : VARCHAR
+    difficulty : VARCHAR
+    equipment : VARCHAR
+    goal : VARCHAR
+    instructions : TEXT
+    precautions : TEXT
+    status : VARCHAR
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "GYM_SETTING" as GymSetting {
+    * id : UUID <<PK>>
+    --
+    key : VARCHAR
+    value : TEXT
+    description : TEXT
+    updatedAt : TIMESTAMP
+}
+
+entity "WORKOUT_PLAN" as WorkoutPlan {
+    * id : UUID <<PK>>
+    --
+    memberId : UUID <<FK>>
+    name : VARCHAR
+    goal : VARCHAR
+    description : TEXT
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "WORKOUT_DAY" as WorkoutDay {
+    * id : UUID <<PK>>
+    --
+    workoutPlanId : UUID <<FK>>
+    dayNumber : INTEGER
+    name : VARCHAR
+    note : TEXT
+}
+
+entity "WORKOUT_EXERCISE" as WorkoutExercise {
+    * id : UUID <<PK>>
+    --
+    workoutDayId : UUID <<FK>>
+    exerciseId : UUID <<FK>>
+    sets : INTEGER
+    reps : INTEGER
+    duration : INTEGER
+    restTime : INTEGER
+    note : TEXT
+}
+
+
+User ||--o{ Session
+User ||--o| TrainerProfile
+
+Member ||--o{ Membership
+GymPackage ||--o{ Membership
+
+Member ||--o{ Payment
+Membership ||--o{ Payment
+
+Member ||--o{ CheckIn
+
+Lead ||--o{ CrmActivity
+Member ||--o{ CrmActivity
+User ||--o{ CrmActivity
+
+Member ||--o{ WorkoutPlan
+WorkoutPlan ||--o{ WorkoutDay
+WorkoutDay ||--o{ WorkoutExercise
+Exercise ||--o{ WorkoutExercise
+
+@enduml

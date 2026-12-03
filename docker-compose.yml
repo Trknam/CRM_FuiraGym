@@ -45,7 +45,9 @@ services:
       BACKUP_RETENTION_DAYS: 14
     volumes:
       - postgres_backups:/backups
+      - exercise_media:/exercise-media:ro
       - ./scripts/postgres-backup.sh:/usr/local/bin/postgres-backup.sh:ro
+      - ./scripts/postgres-restore.sh:/usr/local/bin/postgres-restore.sh:ro
     entrypoint: ["/bin/sh", "/usr/local/bin/postgres-backup.sh"]
     depends_on:
       postgres:
@@ -91,13 +93,21 @@ services:
       VALKEY_URL: redis://valkey:6379
       FRONTEND_URL: http://frontend:3000
       COOKIE_SECURE: "false"
-      WORKOUT_AI_PROVIDER: gemini
-      WORKOUT_AI_MODEL: gemini-2.5-flash
+      WORKOUT_AI_PROVIDER: ${WORKOUT_AI_PROVIDER:-ollama}
+      WORKOUT_AI_MODEL: ${WORKOUT_AI_MODEL:-gpt-oss:120b}
+      OLLAMA_HOST: ${OLLAMA_HOST:-https://ollama.com}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      WORKOUT_EMBEDDING_HOST: ${WORKOUT_EMBEDDING_HOST:-http://host.docker.internal:11434}
+      WORKOUT_EMBEDDING_MODEL: ${WORKOUT_EMBEDDING_MODEL:-embeddinggemma:300m-qat-q4_0}
+      WORKOUT_EMBEDDING_TIMEOUT_MS: ${WORKOUT_EMBEDDING_TIMEOUT_MS:-15000}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
-      RENEWAL_SECRET: ${RENEWAL_SECRET:-fuira-gym-renewal-secret-change-me}
+      RENEWAL_SECRET: ${RENEWAL_SECRET:-}
+      EXERCISE_MEDIA_DIR: /app/apps/backend/uploads/exercises
+    volumes:
+      - exercise_media:/app/apps/backend/uploads/exercises
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -115,3 +125,4 @@ volumes:
   postgres_data:
   postgres_backups:
   valkey_data:
+  exercise_media:

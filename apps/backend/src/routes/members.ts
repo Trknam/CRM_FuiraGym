@@ -7,6 +7,7 @@ import { defaultBranchId } from "../api/branches";
 import { recordActivity } from "../services/activity";
 import { sendMemberBrandedEmail, sendMemberPausedEmail } from "../services/email";
 import { syncMemberLifecycle } from "../services/member-lifecycle";
+import { isVietnamPhone, normalizePhone, parseDateOnly, phoneSearchVariants } from "../validation/auth";
 
 export const membersRoutes = Router();
 
@@ -57,12 +58,32 @@ function membershipStatus(value: unknown, fallback: "ACTIVE" | "EXPIRED" | "CANC
 
 function parseDate(value: unknown, fallback?: Date | null) {
   if (value === undefined || value === null || String(value).trim() === "") return fallback ?? null;
-  const date = new Date(String(value));
-  return Number.isNaN(date.getTime()) ? null : date;
+  // Chỉ nhận ngày dạng YYYY-MM-DD; không để JavaScript tự diễn giải các định dạng mơ hồ.
+  return parseDateOnly(String(value).trim());
+}
+
+function isPrismaUniqueError(error: unknown) {
+  return Boolean(error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "P2002");
+}
+
+function isPrismaSerializationError(error: unknown) {
+  return Boolean(error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "P2034");
 }
 
 async function invalidate(branchId: string) {
-  await cacheDelete(cacheKeys.members(branchId));
+  try {
+    await cacheDelete(cacheKeys.members(branchId));
+  } catch (error) {
+    console.error("[members] cache invalidation failed", error);
+  }
+}
+
+async function safeRecordActivity(input: Parameters<typeof recordActivity>[0]) {
+  try {
+    await recordActivity(input);
+  } catch (error) {
+    console.error("[members] activity log failed after committed change", error);
+  }
 }
 
 async function syncExpiredMemberships(branchId: string) {
@@ -125,36 +146,131 @@ membersRoutes.get("/", async (req, res) => {
   }
 });
 
+membersRoutes.get("/search", async (req, res) => {
+  try {
+    await requirePermission(req, "member.read");
+    const branchId = await defaultBranchId(req);
+    const query = String(req.query.q ?? "").trim();
+    if (query.length < 2) return res.json({ data: [] });
+    const phoneTerms = phoneSearchVariants(query);
+    const members = await prisma.member.findMany({
+      where: {
+        branchId,
+        OR: [
+          { fullName: { contains: query, mode: "insensitive" } },
+          { memberCode: { contains: query, mode: "insensitive" } },
+          ...phoneTerms.map((phone) => ({ phone: { contains: phone } })),
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
+    });
+    return res.json({ data: members.map(mapMember) });
+  } catch (error) {
+    if (error instanceof Error && "status" in error) return res.status(Number((error as any).status)).json({ message: (error as any).message });
+    console.error("[members] search failed", error);
+    return res.status(500).json({ message: "Không thể tìm kiếm hội viên." });
+  }
+});
+
+membersRoutes.get("/:id", async (req, res) => {
+  try {
+    await requirePermission(req, "member.read");
+    const branchId = await defaultBranchId(req);
+    await syncExpiredMemberships(branchId);
+    const member = await prisma.member.findFirst({
+      where: { id: String(req.params.id), branchId },
+      include: {
+        memberships: {
+          orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
+          include: { package: true },
+        },
+        payments: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          include: { membership: { include: { package: true } } },
+        },
+        checkIns: { orderBy: [{ checkedInAt: "desc" }, { id: "desc" }] },
+        user: { select: { id: true, email: true, phone: true, role: true, isActive: true, approvalStatus: true, createdAt: true } },
+      },
+    });
+    if (!member) return res.status(404).json({ message: "Không tìm thấy hội viên." });
+    return res.json({
+      data: {
+        member: {
+          id: member.id,
+          memberCode: member.memberCode,
+          fullName: member.fullName,
+          phone: member.phone,
+          email: member.email,
+          dateOfBirth: member.dateOfBirth,
+          address: member.address,
+          status: member.status,
+          joinedAt: member.joinedAt,
+          createdAt: member.createdAt,
+          updatedAt: member.updatedAt,
+        },
+        account: member.user,
+        memberships: member.memberships,
+        payments: member.payments,
+        checkIns: member.checkIns,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && "status" in error) return res.status(Number((error as any).status)).json({ message: (error as any).message });
+    console.error("[members] detail failed", error);
+    return res.status(500).json({ message: "Không thể tải hồ sơ hội viên." });
+  }
+});
+
 membersRoutes.post("/", async (req, res) => {
   try {
     await requirePermission(req, "member.create");
     const body = req.body ?? {};
     const branchId = await defaultBranchId(req);
     const fullName = String(body.name ?? "").trim();
-    const phone = String(body.phone ?? "").trim();
-    const email = String(body.email ?? "").trim() || null;
+    const phone = normalizePhone(String(body.phone ?? ""));
+    const email = String(body.email ?? "").trim().toLowerCase() || null;
     if (!fullName || !phone) return res.status(400).json({ message: "Họ tên và số điện thoại là bắt buộc." });
+    if (!isVietnamPhone(phone)) return res.status(400).json({ message: "Số điện thoại Việt Nam không hợp lệ." });
     if (email && !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ message: "Email không hợp lệ." });
-    const duplicate = await prisma.member.findFirst({ where: { phone, branchId } });
+    const dateOfBirth = parseDate(body.dateOfBirth);
+    if (body.dateOfBirth && !dateOfBirth) return res.status(400).json({ message: "Ngày sinh không hợp lệ." });
+    if (dateOfBirth && dateOfBirth > new Date()) return res.status(400).json({ message: "Ngày sinh không thể ở tương lai." });
+    const existingPhones = await prisma.member.findMany({ where: { branchId }, select: { id: true, phone: true } });
+    const duplicate = existingPhones.some((item) => normalizePhone(item.phone) === phone);
     if (duplicate) return res.status(409).json({ message: "Số điện thoại hội viên đã tồn tại." });
-    const count = await prisma.member.count({ where: { branchId } });
+    const existingUsers = await prisma.user.findMany({ select: { phone: true, email: true } });
+    const duplicateUser = existingUsers.some((item) => (item.phone && normalizePhone(item.phone) === phone) || (email && item.email?.trim().toLowerCase() === email));
+    if (duplicateUser) return res.status(409).json({ message: "Email hoặc số điện thoại đã được tài khoản khác sử dụng." });
     const member = await prisma.$transaction(async (tx) => {
+      const txExistingPhones = await tx.member.findMany({ where: { branchId }, select: { phone: true } });
+      if (txExistingPhones.some((item) => normalizePhone(item.phone) === phone)) throw new Error("DUPLICATE_MEMBER_PHONE");
+      const txExistingUsers = await tx.user.findMany({ select: { phone: true, email: true } });
+       if (txExistingUsers.some((item) => (item.phone && normalizePhone(item.phone) === phone) || (email && item.email?.trim().toLowerCase() === email))) throw new Error("DUPLICATE_USER_CONTACT");
+       const count = await tx.member.count({ where: { branchId } });
+      let memberCode = `MB-${String(count + 1).padStart(5, "0")}`;
+      while (await tx.member.findUnique({ where: { memberCode }, select: { id: true } })) {
+        memberCode = `MB-${String(Number(memberCode.replace("MB-", "")) + 1).padStart(5, "0")}`;
+      }
       const created = await tx.member.create({
-        data: { branchId, memberCode: `MB-${String(count + 1).padStart(5, "0")}`, fullName, phone, email, dateOfBirth: parseDate(body.dateOfBirth), address: String(body.address ?? "").trim() || null, status: memberStatus(body.memberStatus, "ACTIVE") },
+        data: { branchId, memberCode, fullName, phone, email, dateOfBirth, address: String(body.address ?? "").trim() || null, status: memberStatus(body.memberStatus, "ACTIVE") },
       });
       const packageId = String(body.packageId ?? "").trim();
       if (packageId) {
         const pkg = await tx.gymPackage.findFirst({ where: { id: packageId, branchId, status: "ACTIVE" } });
         if (!pkg) throw new Error("INVALID_PACKAGE");
-        const startDate = parseDate(body.startDate, new Date()) ?? new Date();
-        const endDate = parseDate(body.endDate) ?? new Date(startDate.getTime() + pkg.durationDays * 24 * 60 * 60 * 1000);
-        if (endDate <= startDate) throw new Error("INVALID_MEMBERSHIP_DATES");
+        const startDate = body.startDate ? parseDate(body.startDate) : new Date();
+        if (body.startDate && !startDate) throw new Error("INVALID_MEMBERSHIP_DATES");
+        const endDate = body.endDate ? parseDate(body.endDate) : new Date((startDate ?? new Date()).getTime() + pkg.durationDays * 24 * 60 * 60 * 1000);
+        if (body.endDate && !endDate) throw new Error("INVALID_MEMBERSHIP_DATES");
+        if (!startDate || !endDate || endDate <= startDate) throw new Error("INVALID_MEMBERSHIP_DATES");
         await tx.membership.create({ data: { memberId: created.id, packageId: pkg.id, startDate, endDate, price: pkg.price, status: resolveMembershipStatus(body.membershipStatus, endDate, "ACTIVE") } });
       }
       return tx.member.findUniqueOrThrow({ where: { id: created.id }, include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
-    });
+    }, { isolationLevel: "Serializable" });
     await invalidate(branchId);
-    await recordActivity({
+    await safeRecordActivity({
       req,
       action: "đã tạo hội viên",
       entity: "member",
@@ -174,12 +290,15 @@ membersRoutes.post("/", async (req, res) => {
             " - " + membership.endDate.toLocaleDateString("vi-VN") + ".</p>"
           : "<p>Cảm ơn anh/chị đã đăng ký hội viên tại FuiraGym.</p>" +
             "<p>Chúc anh/chị có những buổi tập hiệu quả và vui vẻ.</p>",
-      );
+      ).catch((emailError) => console.error("[members] welcome email delivery failed after create", emailError));
     }
     return res.status(201).json({ data: mapMember(member) });
   } catch (error) {
     console.error("[members] create failed", error);
+    if (isPrismaUniqueError(error) || isPrismaSerializationError(error)) return res.status(409).json({ message: "Thông tin hội viên bị trùng hoặc có yêu cầu tạo đồng thời. Vui lòng tải lại và thử lại." });
     if (error instanceof Error && "status" in error) return res.status(Number((error as any).status)).json({ message: (error as any).message });
+    if (error instanceof Error && error.message === "DUPLICATE_USER_CONTACT") return res.status(409).json({ message: "Email hoặc số điện thoại đã được tài khoản khác sử dụng." });
+    if (error instanceof Error && error.message === "DUPLICATE_MEMBER_PHONE") return res.status(409).json({ message: "Số điện thoại hội viên đã tồn tại." });
     if (error instanceof Error && error.message === "INVALID_PACKAGE") return res.status(400).json({ message: "Gói tập không hợp lệ hoặc đã ngừng bán." });
     if (error instanceof Error && error.message === "INVALID_MEMBERSHIP_DATES") return res.status(400).json({ message: "Ngày bắt đầu và ngày hết hạn không hợp lệ." });
     return res.status(500).json({ message: "Không thể tạo hội viên." });
@@ -193,15 +312,26 @@ membersRoutes.patch("/", async (req, res) => {
     const id = String(body.id ?? "").trim();
     const branchId = await defaultBranchId(req);
     if (!id) return res.status(400).json({ message: "Thiếu mã hội viên." });
-    const existing = await prisma.member.findFirst({ where: { id, branchId }, include: { memberships: { orderBy: { endDate: "desc" }, take: 1 } } });
+    const existing = await prisma.member.findFirst({ where: { id, branchId }, include: { memberships: { orderBy: { endDate: "desc" }, take: 1 }, user: { select: { id: true } } } });
     if (!existing) return res.status(404).json({ message: "Không tìm thấy hội viên." });
     const fullName = String(body.name ?? existing.fullName).trim();
-    const phone = String(body.phone ?? existing.phone).trim();
+    const phone = normalizePhone(String(body.phone ?? existing.phone));
     if (!fullName || !phone) return res.status(400).json({ message: "Họ tên và số điện thoại là bắt buộc." });
-    const email = String(body.email ?? existing.email ?? "").trim() || null;
+    if (!isVietnamPhone(phone)) return res.status(400).json({ message: "Số điện thoại Việt Nam không hợp lệ." });
+    const email = String(body.email ?? existing.email ?? "").trim().toLowerCase() || null;
     if (email && !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ message: "Email không hợp lệ." });
-    const duplicate = await prisma.member.findFirst({ where: { phone, branchId, id: { not: id } }, select: { id: true } });
+    const dateOfBirth = parseDate(body.dateOfBirth, existing.dateOfBirth);
+    if (body.dateOfBirth && !dateOfBirth) return res.status(400).json({ message: "Ngày sinh không hợp lệ." });
+    if (dateOfBirth && dateOfBirth > new Date()) return res.status(400).json({ message: "Ngày sinh không thể ở tương lai." });
+    const existingPhones = await prisma.member.findMany({ where: { branchId, id: { not: id } }, select: { id: true, phone: true } });
+    const duplicate = existingPhones.some((item) => normalizePhone(item.phone) === phone);
     if (duplicate) return res.status(409).json({ message: "Số điện thoại hội viên đã tồn tại." });
+    const existingUsers = await prisma.user.findMany({
+      where: existing.user ? { id: { not: existing.user.id } } : undefined,
+      select: { phone: true, email: true },
+    });
+    const duplicateUser = existingUsers.some((item) => (item.phone && normalizePhone(item.phone) === phone) || (email && item.email?.trim().toLowerCase() === email));
+    if (duplicateUser) return res.status(409).json({ message: "Email hoặc số điện thoại đã được tài khoản khác sử dụng." });
     const nextMemberStatus = memberStatus(body.memberStatus, existing.status);
     const shouldSendPausedEmail =
       existing.status !== "INACTIVE" &&
@@ -209,7 +339,14 @@ membersRoutes.patch("/", async (req, res) => {
       Boolean(email);
     let upgradeAmount = 0;
     const updated = await prisma.$transaction(async (tx) => {
-      await tx.member.update({ where: { id }, data: { fullName, phone, email, dateOfBirth: parseDate(body.dateOfBirth, existing.dateOfBirth), address: body.address === undefined ? existing.address : String(body.address).trim() || null, status: nextMemberStatus } });
+      const txExistingPhones = await tx.member.findMany({ where: { branchId, id: { not: id } }, select: { phone: true } });
+      if (txExistingPhones.some((item) => normalizePhone(item.phone) === phone)) throw new Error("DUPLICATE_MEMBER_PHONE");
+      const txExistingUsers = await tx.user.findMany({ where: existing.user ? { id: { not: existing.user.id } } : undefined, select: { phone: true, email: true } });
+       if (txExistingUsers.some((item) => (item.phone && normalizePhone(item.phone) === phone) || (email && item.email?.trim().toLowerCase() === email))) throw new Error("DUPLICATE_USER_CONTACT");
+       await tx.member.update({ where: { id }, data: { fullName, phone, email, dateOfBirth, address: body.address === undefined ? existing.address : String(body.address).trim() || null, status: nextMemberStatus } });
+      if (existing.user) {
+        await tx.user.update({ where: { id: existing.user.id }, data: { fullName, phone, email } });
+      }
       const packageId = String(body.packageId ?? "").trim();
       const currentMembership = existing.memberships[0];
       const isNewMembership = existing.status === "INACTIVE" && Boolean(packageId);
@@ -273,9 +410,9 @@ membersRoutes.patch("/", async (req, res) => {
         await tx.membership.update({ where: { id: currentMembership.id }, data: { status: resolveMembershipStatus(body.membershipStatus, currentMembership.endDate, currentMembership.status), renewalReminderSentAt: null } });
       }
       return tx.member.findUniqueOrThrow({ where: { id }, include: { memberships: { orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
-    });
+    }, { isolationLevel: "Serializable" });
     await invalidate(branchId);
-    await recordActivity({
+    await safeRecordActivity({
       req,
       action: "đã cập nhật hội viên",
       entity: "member",
@@ -285,7 +422,12 @@ membersRoutes.patch("/", async (req, res) => {
     });
     let emailSent: boolean | null = null;
     if (shouldSendPausedEmail) {
-      emailSent = await sendMemberPausedEmail(updated.email, updated.fullName);
+      try {
+        emailSent = await sendMemberPausedEmail(updated.email, updated.fullName);
+      } catch (emailError) {
+        emailSent = false;
+        console.error("[members] pause email delivery failed after update", emailError);
+      }
     }
     const responseData = {
       ...mapMember(updated),
@@ -301,6 +443,9 @@ membersRoutes.patch("/", async (req, res) => {
     });
   } catch (error) {
     console.error("[members] update failed", error);
+    if (error instanceof Error && error.message === "DUPLICATE_USER_CONTACT") return res.status(409).json({ message: "Email hoặc số điện thoại đã được tài khoản khác sử dụng." });
+    if (error instanceof Error && error.message === "DUPLICATE_MEMBER_PHONE") return res.status(409).json({ message: "Số điện thoại hội viên đã tồn tại." });
+    if (isPrismaUniqueError(error) || isPrismaSerializationError(error)) return res.status(409).json({ message: "Email hoặc số điện thoại đã được sử dụng hoặc có cập nhật đồng thời. Vui lòng tải lại." });
     if (error instanceof Error && "status" in error) return res.status(Number((error as any).status)).json({ message: (error as any).message });
     if (error instanceof Error && error.message === "INVALID_PACKAGE") return res.status(400).json({ message: "Gói tập không hợp lệ hoặc đã ngừng bán." });
     if (error instanceof Error && error.message === "PACKAGE_DOWNGRADE_NOT_ALLOWED") return res.status(400).json({ message: "Không hỗ trợ đổi từ gói hiện tại xuống gói có giá thấp hơn hoặc bằng. Hội viên chỉ được nâng cấp lên gói đắt hơn." });
@@ -324,7 +469,7 @@ membersRoutes.delete("/", async (req, res) => {
     });
     await invalidate(branchId);
     for (const item of updated) {
-      await recordActivity({
+      await safeRecordActivity({
         req,
         action: "đã ngừng hội viên",
         entity: "member",
@@ -333,7 +478,11 @@ membersRoutes.delete("/", async (req, res) => {
         branchId,
       });
       if (item.email) {
-        await sendMemberPausedEmail(item.email, item.fullName);
+        try {
+          await sendMemberPausedEmail(item.email, item.fullName);
+        } catch (emailError) {
+          console.error("[members] pause email delivery failed after status update", emailError);
+        }
       }
     }
     return res.json({ message: "Đã ngừng hoạt động hội viên.", data: updated.map(mapMember) });

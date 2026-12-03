@@ -8,6 +8,7 @@ const branches_1 = require("../api/branches");
 const valkey_1 = require("../cache/valkey");
 const keys_1 = require("../cache/keys");
 const date_time_1 = require("../utils/date-time");
+const activity_1 = require("../services/activity");
 const statusMap = {
     Mới: "NEW",
     "Tiềm năng": "POTENTIAL",
@@ -156,6 +157,45 @@ exports.leadsRoutes.patch("/", async (req, res) => {
             return res.status(s).json({ message: error.message });
         console.error("[leads] update failed", error);
         return res.status(500).json({ message: "Không thể cập nhật Lead." });
+    }
+});
+exports.leadsRoutes.post("/:id/convert", async (req, res) => {
+    try {
+        const user = await (0, authorization_1.requirePermission)(req, "lead.update");
+        await (0, authorization_1.requirePermission)(req, "member.create");
+        const ids = await (0, authorization_1.getAccessibleBranchIds)(req);
+        const lead = await prisma_1.prisma.lead.findFirst({ where: { id: String(req.params.id), branchId: { in: ids } } });
+        if (!lead)
+            return res.status(404).json({ message: "Không tìm thấy Lead." });
+        if (lead.status === "CONVERTED")
+            return res.status(409).json({ message: "Lead này đã được chuyển đổi thành hội viên." });
+        const duplicate = await prisma_1.prisma.member.findFirst({ where: { branchId: lead.branchId, phone: lead.phone } });
+        if (duplicate)
+            return res.status(409).json({ message: "Số điện thoại Lead đã tồn tại trong danh sách hội viên." });
+        const count = await prisma_1.prisma.member.count({ where: { branchId: lead.branchId } });
+        const member = await prisma_1.prisma.$transaction(async (tx) => {
+            const created = await tx.member.create({
+                data: {
+                    branchId: lead.branchId,
+                    memberCode: `MB-${String(count + 1).padStart(5, "0")}`,
+                    fullName: lead.fullName,
+                    phone: lead.phone,
+                    email: lead.email,
+                    status: "ACTIVE",
+                },
+            });
+            await tx.lead.update({ where: { id: lead.id }, data: { status: "CONVERTED", updatedById: user.id } });
+            return created;
+        });
+        await (0, activity_1.recordActivity)({ req, action: "đã chuyển Lead thành hội viên", entity: "member", entityId: member.id, targetName: member.fullName, branchId: member.branchId, details: `Lead ${lead.id}` });
+        return res.status(201).json({ data: { id: member.id, memberCode: member.memberCode, name: member.fullName, phone: member.phone } });
+    }
+    catch (error) {
+        const s = error?.status;
+        if (s)
+            return res.status(s).json({ message: error.message });
+        console.error("[leads] convert failed", error);
+        return res.status(500).json({ message: "Không thể chuyển Lead thành hội viên." });
     }
 });
 exports.leadsRoutes.delete("/", async (req, res) => {

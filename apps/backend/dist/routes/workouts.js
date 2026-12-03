@@ -2,20 +2,19 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.workoutsRoutes = void 0;
 const express_1 = require("express");
-const ollama_1 = require("ollama");
 const prisma_1 = require("../db/prisma");
 const authorization_1 = require("../auth/authorization");
 const workout_rules_1 = require("../services/workout-rules");
-const workout_vector_search_1 = require("../services/workout-vector-search");
 const activity_1 = require("../services/activity");
+const workout_vector_search_1 = require("../services/workout-vector-search");
 exports.workoutsRoutes = (0, express_1.Router)();
+const AI_PROVIDER = (process.env.WORKOUT_AI_PROVIDER ?? "ollama").trim().toLowerCase();
+const OLLAMA_API_KEY = process.env.OLLAMA_API_KEY?.trim() ?? "";
 const OLLAMA_HOST = (process.env.OLLAMA_HOST ?? "https://ollama.com").replace(/\/$/, "");
-const OLLAMA_API_KEY = process.env.OLLAMA_API_KEY ?? "";
-const MODEL = process.env.WORKOUT_AI_MODEL ?? "gpt-oss:120b";
-const ollama = new ollama_1.Ollama({
-    host: OLLAMA_HOST,
-    headers: OLLAMA_API_KEY ? { Authorization: `Bearer ${OLLAMA_API_KEY}` } : {},
-});
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY ?? "";
+const MODEL = process.env.WORKOUT_AI_MODEL ?? (AI_PROVIDER === "ollama" ? "gpt-oss:120b" : "gemini-3.8-flash");
+let vectorRetryAfter = 0;
+const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const text = (value, fallback = "") => String(value ?? fallback).trim();
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Math.round(Number(value)) : fallback);
 const positiveInt = (value) => Number.isInteger(Number(value)) && Number(value) > 0;
@@ -122,41 +121,109 @@ function buildPrompt(input) {
         `Sở thích=${input.preferences || "Không có"}`,
         `Hạn chế của hội viên=${input.limitations || "Không có"}`,
         `Rule Engine=${JSON.stringify(input.rules)}`,
-        `Catalog đã được semantic search xếp hạng=${JSON.stringify(input.catalog)}`,
-        "Ưu tiên các bài có relevanceScore cao nhưng luôn tuân thủ mục tiêu, trình độ, thiết bị và safetyNote.",
+        `Danh sách bài tập đã được backend xếp hạng=${JSON.stringify(input.catalog)}`,
+        "Nếu catalog có similarity thì ưu tiên điểm cosine cao hơn; nếu chỉ có ruleRank thì dùng thứ tự Rule Engine. Luôn tuân thủ mục tiêu, trình độ, thiết bị và safetyNote.",
         "Chỉ trả JSON theo schema đã cung cấp, không markdown.",
     ].filter(Boolean).join("\n");
 }
 async function generatePlan(prompt) {
     try {
-        const response = await ollama.chat({
-            model: MODEL,
-            stream: false,
-            messages: [
-                { role: "system", content: "Trả về đúng JSON schema, không markdown và không thêm văn bản bên ngoài JSON." },
-                { role: "user", content: prompt },
-            ],
-            format: WORKOUT_SCHEMA,
-            options: { temperature: 0.1 },
-        });
-        return normalizePlan(JSON.parse(response.message?.content ?? ""));
+        let response;
+        let content = "";
+        if (AI_PROVIDER === "ollama") {
+            if (!OLLAMA_API_KEY)
+                throw new Error("AI_CONFIG_MISSING");
+            response = await fetch(`${OLLAMA_HOST}/api/chat`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${OLLAMA_API_KEY}`,
+                },
+                body: JSON.stringify({
+                    model: MODEL,
+                    stream: false,
+                    format: WORKOUT_SCHEMA,
+                    messages: [
+                        { role: "system", content: "Trả về đúng JSON schema, không markdown và không thêm văn bản bên ngoài JSON." },
+                        { role: "user", content: prompt },
+                    ],
+                    options: { temperature: 0.2 },
+                }),
+            });
+        }
+        else if (AI_PROVIDER === "gemini") {
+            if (!GEMINI_API_KEY)
+                throw new Error("AI_CONFIG_MISSING");
+            response = await fetch(`${GEMINI_API_URL}/${MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    systemInstruction: {
+                        parts: [{ text: "Trả về đúng JSON schema, không markdown và không thêm văn bản bên ngoài JSON." }],
+                    },
+                    contents: [{ role: "user", parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: WORKOUT_SCHEMA,
+                    },
+                }),
+            });
+        }
+        else {
+            throw new Error("AI_PROVIDER_UNSUPPORTED");
+        }
+        if (!response.ok) {
+            const detail = await response.text().catch(() => "");
+            console.error("Workout AI API error:", AI_PROVIDER, response.status, detail.slice(0, 1000));
+            throw new Error("AI_UNAVAILABLE");
+        }
+        if (AI_PROVIDER === "ollama") {
+            const payload = await response.json();
+            content = payload.message?.content ?? "";
+        }
+        else {
+            const payload = await response.json();
+            content = payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+        }
+        if (!content)
+            throw new Error("AI_INVALID_JSON");
+        return normalizePlan(JSON.parse(content));
     }
     catch (error) {
         if (error instanceof SyntaxError)
             throw new Error("AI_INVALID_JSON");
+        if (error instanceof Error && ["AI_CONFIG_MISSING", "AI_PROVIDER_UNSUPPORTED"].includes(error.message))
+            throw error;
         throw new Error("AI_UNAVAILABLE");
     }
 }
 exports.workoutsRoutes.get("/", async (req, res) => {
     try {
-        await (0, authorization_1.requirePermission)(req, "workout.read");
+        const user = await (0, authorization_1.requirePermission)(req, "workout.read");
+        const memberFilter = req.query.memberId ? String(req.query.memberId) : undefined;
+        const ownMemberId = user.role === "MEMBER" ? user.memberId : undefined;
+        if (user.role === "MEMBER" && !ownMemberId) {
+            return res.status(403).json({ message: "Tài khoản Hội viên chưa được liên kết với hồ sơ hội viên." });
+        }
+        if (user.role === "MEMBER" && memberFilter && memberFilter !== ownMemberId) {
+            return res.status(403).json({ message: "Hội viên chỉ được xem giáo án của chính mình." });
+        }
+        const effectiveMemberId = memberFilter ?? ownMemberId ?? undefined;
         const plans = await prisma_1.prisma.workoutPlan.findMany({
-            where: { ...(await scope(req)), ...(req.query.memberId ? { memberId: String(req.query.memberId) } : {}) },
+            where: { ...(await scope(req)), ...(effectiveMemberId ? { memberId: effectiveMemberId } : {}) },
             orderBy: { createdAt: "desc" },
             take: 20,
             include: {
                 member: { select: { id: true, fullName: true } },
-                days: { orderBy: { dayNumber: "asc" }, include: { exercises: { orderBy: { sortOrder: "asc" }, include: { exercise: true } } } },
+                days: {
+                    orderBy: { dayNumber: "asc" },
+                    include: {
+                        exercises: {
+                            orderBy: { sortOrder: "asc" },
+                            include: { exercise: { include: { media: { orderBy: [{ type: "asc" }, { sortOrder: "asc" }] } } } },
+                        },
+                    },
+                },
             },
         });
         return res.json({ data: plans });
@@ -182,6 +249,9 @@ exports.workoutsRoutes.post("/", async (req, res) => {
         const limitations = (0, workout_rules_1.parseLimitations)(body.limitations).join("; ");
         if (!memberId || !goal)
             return res.status(400).json({ message: "Hội viên và mục tiêu là bắt buộc." });
+        if (user.role === "MEMBER" && memberId !== user.memberId) {
+            return res.status(403).json({ message: "Hội viên chỉ được tạo giáo án cho chính mình." });
+        }
         if (sessions < 1 || sessions > 7)
             return res.status(400).json({ message: "Số buổi/tuần phải từ 1 đến 7." });
         if (duration < 20 || duration > 180)
@@ -201,21 +271,31 @@ exports.workoutsRoutes.post("/", async (req, res) => {
                 data: { activeLimitations: rules.activeLimitations },
             });
         }
-        let ranked = usable.map((exercise, index) => ({ id: exercise.id, similarity: 0, fallbackRank: index }));
-        let vectorEnabled = true;
-        try {
-            const vectorRanks = await (0, workout_vector_search_1.rankExercisesByVector)(usable, (0, workout_vector_search_1.buildWorkoutSemanticQuery)({ goal, level, equipment, preferences, limitations }), Math.min(32, usable.length));
-            const scoreById = new Map(vectorRanks.map((item) => [item.id, Number(item.similarity)]));
-            ranked = usable
-                .map((exercise, index) => ({ id: exercise.id, similarity: scoreById.get(exercise.id) ?? -1, fallbackRank: index }))
-                .sort((a, b) => b.similarity - a.similarity || a.fallbackRank - b.fallbackRank)
-                .filter((item) => item.similarity >= 0);
+        // Rule Engine lọc an toàn trước; pgvector chỉ xếp hạng trong tập bài đã qua lọc.
+        // Nếu Ollama/pgvector chưa sẵn sàng, vẫn tạo kế hoạch bằng thứ tự Rule Engine.
+        let vectorSearch = false;
+        let ranking = usable.map((exercise, index) => ({ id: exercise.id, score: usable.length - index }));
+        if (Date.now() >= vectorRetryAfter) {
+            try {
+                // Giới hạn cache embedding ban đầu để không chặn quá lâu khi kho bài tập lớn.
+                const vectorCandidates = usable.slice(0, 240);
+                const vectorHits = await (0, workout_vector_search_1.rankExercisesByVector)(vectorCandidates, (0, workout_vector_search_1.buildWorkoutSemanticQuery)({ goal, level, equipment, preferences, limitations }), Math.min(32, vectorCandidates.length));
+                if (vectorHits.length) {
+                    const scores = new Map(vectorHits.map((hit) => [hit.id, hit.similarity]));
+                    ranking = usable
+                        .filter((exercise) => scores.has(exercise.id))
+                        .sort((a, b) => (scores.get(b.id) ?? -1) - (scores.get(a.id) ?? -1))
+                        .map((exercise) => ({ id: exercise.id, score: scores.get(exercise.id) ?? 0 }));
+                    vectorSearch = true;
+                }
+            }
+            catch (error) {
+                // Tránh mỗi lần gọi AI đều chờ timeout khi Ollama/pgvector đang ngừng hoạt động.
+                vectorRetryAfter = Date.now() + 60_000;
+                console.warn("Workout vector search unavailable; using filtered Rule Engine ranking:", error instanceof Error ? error.message : error);
+            }
         }
-        catch (error) {
-            vectorEnabled = false;
-            console.warn("Workout vector search unavailable; using Rule Engine ranking:", error instanceof Error ? error.message : error);
-        }
-        const selectedIds = new Set(ranked.slice(0, Math.min(32, ranked.length)).map((item) => item.id));
+        const selectedIds = new Set(ranking.slice(0, Math.min(32, ranking.length)).map((item) => item.id));
         const catalog = usable
             .filter((exercise) => selectedIds.has(exercise.id))
             .map((exercise) => ({
@@ -225,8 +305,11 @@ exports.workoutsRoutes.post("/", async (req, res) => {
             equipment: exercise.equipment,
             level: exercise.level,
             description: exercise.description,
-            relevanceScore: Number(ranked.find((item) => item.id === exercise.id)?.similarity ?? 0).toFixed(4),
-        }));
+            ...(vectorSearch
+                ? { similarity: Number(ranking.find((item) => item.id === exercise.id)?.score ?? 0).toFixed(4) }
+                : { ruleRank: Math.round(ranking.find((item) => item.id === exercise.id)?.score ?? 0) }),
+        }))
+            .sort((a, b) => (ranking.find((item) => item.id === b.id)?.score ?? 0) - (ranking.find((item) => item.id === a.id)?.score ?? 0));
         const baseInput = { sessions, goal, level, duration, equipment, preferences, limitations, catalog, rules };
         let data = null;
         let validationError = "";
@@ -236,8 +319,14 @@ exports.workoutsRoutes.post("/", async (req, res) => {
                 data = await generatePlan(prompt);
             }
             catch (error) {
+                if (error instanceof Error && error.message === "AI_CONFIG_MISSING") {
+                    return res.status(503).json({ message: AI_PROVIDER === "ollama" ? "Ollama Cloud chưa được cấu hình. Hãy thêm OLLAMA_API_KEY cho backend." : "Gemini API chưa được cấu hình. Hãy thêm GEMINI_API_KEY cho backend." });
+                }
+                if (error instanceof Error && error.message === "AI_PROVIDER_UNSUPPORTED") {
+                    return res.status(503).json({ message: `WORKOUT_AI_PROVIDER không được hỗ trợ: ${AI_PROVIDER}. Hãy dùng ollama hoặc gemini.` });
+                }
                 if (error instanceof Error && error.message === "AI_UNAVAILABLE") {
-                    return res.status(503).json({ message: `Ollama Cloud chưa sẵn sàng. Kiểm tra OLLAMA_API_KEY và model ${MODEL}.` });
+                    return res.status(503).json({ message: `Nhà cung cấp AI (${AI_PROVIDER}) chưa sẵn sàng. Kiểm tra cấu hình API key, host và model ${MODEL}.` });
                 }
                 validationError = "AI không trả về JSON hợp lệ.";
                 continue;
@@ -249,7 +338,7 @@ exports.workoutsRoutes.post("/", async (req, res) => {
         if (!data || validationError) {
             return res.status(502).json({
                 message: `AI chưa tạo được kế hoạch hợp lệ sau 2 lần kiểm tra. ${validationError}`,
-                data: { vectorSearch: vectorEnabled, embeddingModel: workout_vector_search_1.workoutVectorConfig.model, activeLimitations: rules.activeLimitations },
+                data: { vectorSearch, ranking: vectorSearch ? "pgvector-cosine" : "rule-engine", activeLimitations: rules.activeLimitations },
             });
         }
         const names = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
@@ -297,7 +386,15 @@ exports.workoutsRoutes.post("/", async (req, res) => {
                 where: { id: created.id },
                 include: {
                     member: { select: { id: true, fullName: true } },
-                    days: { orderBy: { dayNumber: "asc" }, include: { exercises: { orderBy: { sortOrder: "asc" }, include: { exercise: true } } } },
+                    days: {
+                        orderBy: { dayNumber: "asc" },
+                        include: {
+                            exercises: {
+                                orderBy: { sortOrder: "asc" },
+                                include: { exercise: { include: { media: { orderBy: [{ type: "asc" }, { sortOrder: "asc" }] } } } },
+                            },
+                        },
+                    },
                 },
             });
         });
@@ -318,8 +415,8 @@ exports.workoutsRoutes.post("/", async (req, res) => {
                 safetyNote: text(data.safetyNote),
                 exerciseCount: plan.days.reduce((total, day) => total + day.exercises.length, 0),
                 retrieval: {
-                    vectorSearch: vectorEnabled,
-                    embeddingModel: workout_vector_search_1.workoutVectorConfig.model,
+                    vectorSearch,
+                    ranking: vectorSearch ? "pgvector-cosine" : "rule-engine",
                     candidateCount: usable.length,
                     catalogCount: catalog.length,
                     activeLimitations: rules.activeLimitations,
@@ -333,6 +430,6 @@ exports.workoutsRoutes.post("/", async (req, res) => {
         if (status)
             return res.status(status).json({ message });
         console.error("Workout generation error:", error);
-        return res.status(500).json({ message: "Không thể tạo workout bằng Ollama Cloud." });
+        return res.status(500).json({ message: "Không thể tạo giáo án AI." });
     }
 });

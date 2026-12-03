@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Check, LockKeyhole, Plus, ShieldCheck, UserRound, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Check, LockKeyhole, Plus, ShieldCheck, UserRound, X } from "lucide-react";
+import Link from "next/link";
 
-type Role = "SUPER_ADMIN" | "STAFF";
+type Role = "SUPER_ADMIN" | "STAFF" | "MEMBER";
 type UserRow = {
     id: string;
     fullName: string;
@@ -11,6 +12,7 @@ type UserRow = {
     phone: string | null;
     role: Role;
     roleLabel: string;
+    memberId: string | null;
     isActive: boolean;
     approvalStatus: "PENDING" | "ACTIVE" | "REJECTED";
     createdAt: string;
@@ -37,6 +39,7 @@ const permissionGroups: Record<string, string> = {
 export function AccountPermissions() {
     const [users, setUsers] = useState<UserRow[]>([]);
     const [roles, setRoles] = useState<RolePermissions[]>([]);
+    const [members, setMembers] = useState<{ id: string; name: string; memberCode: string }[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [editing, setEditing] = useState<UserRow | null>(null);
@@ -46,6 +49,7 @@ export function AccountPermissions() {
         identifier: "",
         password: "",
         role: "STAFF" as Role,
+        memberId: "",
         isActive: true,
     });
 
@@ -53,16 +57,19 @@ export function AccountPermissions() {
         setLoading(true);
         setError("");
         try {
-            const [u, p] = await Promise.all([
+            const [u, p, m] = await Promise.all([
                 fetch("/api/users", { credentials: "include", cache: "no-store" }),
                 fetch("/api/users/permissions", { credentials: "include", cache: "no-store" }),
+                fetch("/api/members", { credentials: "include", cache: "no-store" }),
             ]);
             const ud = await u.json();
             const pd = await p.json();
+            const md = await m.json();
             if (!u.ok) throw new Error(ud.message ?? "Không thể tải danh sách tài khoản.");
             if (!p.ok) throw new Error(pd.message ?? "Không thể tải cấu hình quyền.");
             setUsers(ud.data ?? []);
             setRoles(pd.roles ?? []);
+            setMembers((md.data ?? []).map((item: { id: string; name: string; memberCode: string }) => ({ id: item.id, name: item.name, memberCode: item.memberCode })));
         } catch (e) {
             setError(e instanceof Error ? e.message : "Không thể tải dữ liệu.");
         } finally {
@@ -73,23 +80,10 @@ export function AccountPermissions() {
         void load();
     }, []);
 
-    const staffPermissions = useMemo(
-        () => roles.find((r) => r.role === "STAFF")?.permissions ?? [],
-        [roles],
-    );
-    const groupedPermissions = useMemo(() => {
-        const groups: Record<string, Permission[]> = {};
-        for (const permission of staffPermissions) {
-            const group = permission.key.split(".")[0];
-            (groups[group] ??= []).push(permission);
-        }
-        return groups;
-    }, [staffPermissions]);
-
     function openCreate() {
         setEditing(null);
         setCreating(true);
-        setForm({ fullName: "", identifier: "", password: "", role: "STAFF", isActive: true });
+        setForm({ fullName: "", identifier: "", password: "", role: "STAFF", memberId: "", isActive: true });
     }
     function openEdit(user: UserRow) {
         setCreating(false);
@@ -99,6 +93,7 @@ export function AccountPermissions() {
             identifier: user.email ?? user.phone ?? "",
             password: "",
             role: user.role,
+            memberId: user.memberId ?? "",
             isActive: user.isActive,
         });
     }
@@ -115,11 +110,13 @@ export function AccountPermissions() {
                   identifier: form.identifier,
                   password: form.password,
                   role: form.role,
+                  ...(form.role === "MEMBER" ? { memberId: form.memberId || undefined } : {}),
               }
             : {
                   id: editing?.id,
                   role: form.role,
                   isActive: form.isActive,
+                  ...(form.role === "MEMBER" ? { memberId: form.memberId || undefined } : { memberId: null }),
                   ...(form.password ? { password: form.password } : {}),
               };
         if (
@@ -199,9 +196,16 @@ export function AccountPermissions() {
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
+                    <Link
+                        href="/settings"
+                        className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[var(--muted)] transition hover:text-[var(--foreground)]"
+                    >
+                        <ArrowLeft size={16} />
+                        Quay lại Cài đặt
+                    </Link>
                     <h1 className="text-2xl font-bold">Tài khoản & phân quyền</h1>
                     <p className="mt-1 text-sm text-[var(--muted)]">
-                        Chỉ quản trị viên có quyền quản lý tài khoản nhân viên.
+                        Chỉ quản trị viên có quyền quản lý tài khoản và vai trò. Quyền được áp dụng theo vai trò của từng tài khoản.
                     </p>
                 </div>
                 <button className="btn btn-primary" onClick={openCreate}>
@@ -252,9 +256,8 @@ export function AccountPermissions() {
                                                         {user.fullName}
                                                     </div>
                                                     <div className="text-xs text-[var(--muted)]">
-                                                        {user.role === "SUPER_ADMIN"
-                                                            ? "Quản trị viên"
-                                                            : "Nhân viên"}
+                                                        {user.roleLabel}
+                                                        {user.role === "MEMBER" && user.memberId ? " · Đã liên kết hồ sơ" : ""}
                                                     </div>
                                                 </div>
                                             </div>
@@ -329,24 +332,36 @@ export function AccountPermissions() {
             <div className="card p-5">
                 <div className="mb-4 flex items-center gap-2">
                     <ShieldCheck size={19} />
-                    <h2 className="font-bold">Quyền mặc định của nhân viên</h2>
+                    <h2 className="font-bold">Quyền theo vai trò</h2>
                 </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                    {Object.entries(groupedPermissions).map(([group, permissions]) => (
-                        <div key={group} className="rounded-xl border border-[var(--border)] p-4">
-                            <div className="mb-2 font-semibold">
-                                {permissionGroups[group] ?? group}
+                <div className="grid items-start gap-5 lg:grid-cols-3">
+                    {roles.map((role) => {
+                        const groups: Record<string, Permission[]> = {};
+                        for (const permission of role.permissions) {
+                            const group = permission.key.split(".")[0];
+                            (groups[group] ??= []).push(permission);
+                        }
+                        return (
+                            <div key={role.role} className="rounded-xl border border-[var(--border)] p-4">
+                                <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 rounded-t-xl border-b border-[var(--border)] bg-[var(--background)] px-4 py-3">
+                                    <div className="font-semibold">{role.label}</div>
+                                    <div className="mt-1 text-xs text-[var(--muted)]">{role.permissions.length} quyền</div>
+                                </div>
+                                <div className="max-h-[560px] overflow-y-auto pr-2">
+                                    <div className="space-y-3">
+                                    {Object.entries(groups).map(([group, permissions]) => (
+                                        <div key={group}>
+                                            <div className="mb-1 text-xs font-semibold text-[var(--muted)]">{permissionGroups[group] ?? group}</div>
+                                            <ul className="space-y-1 text-xs text-[var(--muted)]">
+                                                {permissions.map((p) => <li key={p.key} className="flex gap-2"><Check size={13} className="mt-0.5 shrink-0" />{p.label}</li>)}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                    </div>
+                                </div>
                             </div>
-                            <ul className="space-y-1 text-sm text-[var(--muted)]">
-                                {permissions.map((p) => (
-                                    <li key={p.key} className="flex gap-2">
-                                        <Check size={15} className="mt-0.5 shrink-0" />
-                                        {p.label}
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
             {(creating || editing) && (
@@ -405,9 +420,27 @@ export function AccountPermissions() {
                                     }
                                 >
                                     <option value="STAFF">Nhân viên</option>
+                                    <option value="MEMBER">Hội viên</option>
                                     <option value="SUPER_ADMIN">Quản trị hệ thống</option>
                                 </select>
                             </label>
+                            {form.role === "MEMBER" && (
+                                <label className="block text-sm font-semibold">
+                                    Hồ sơ hội viên
+                                    <select
+                                        className="field mt-2"
+                                        value={form.memberId}
+                                        onChange={(e) => setForm({ ...form, memberId: e.target.value })}
+                                    >
+                                        <option value="">Chọn hội viên</option>
+                                        {members.map((member) => (
+                                            <option key={member.id} value={member.id}>
+                                                {member.name} — {member.memberCode}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
                             {editing && (
                                 <label className="flex items-center gap-2 text-sm">
                                     <input

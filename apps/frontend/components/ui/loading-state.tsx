@@ -1,0 +1,1 @@
+export function LoadingState({ text = "Đang tải dữ liệu..." }: { text?: string }) { return <div className="p-12 text-center text-sm text-[var(--muted)]">{text}</div>; }

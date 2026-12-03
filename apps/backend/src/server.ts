@@ -1,6 +1,8 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import path from "node:path";
+import { mkdirSync } from "node:fs";
 import { env } from "./config/env";
 import { registerApiRoutes } from "./routes";
 import { AuthError } from "./auth/authorization";
@@ -9,7 +11,12 @@ import { recordActivity } from "./services/activity";
 import { getCurrentUser } from "./auth/session";
 import { syncMemberLifecycle } from "./services/member-lifecycle";
 
-const app = express();
+export const app = express();
+
+const exerciseMediaDirectory = path.resolve(
+  process.env.EXERCISE_MEDIA_DIR ?? path.join(process.cwd(), "uploads", "exercises"),
+);
+mkdirSync(exerciseMediaDirectory, { recursive: true });
 
 app.use(cors({ origin: process.env.FRONTEND_URL ?? "http://localhost:3000", credentials: true }));
 app.use(express.json({ limit: "2mb" }));
@@ -17,6 +24,13 @@ app.use(cookieParser());
 app.set("trust proxy", 1);
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "gym-crm-backend" }));
+app.use("/api/exercises/media", express.static(exerciseMediaDirectory, {
+  fallthrough: true,
+  index: false,
+  dotfiles: "deny",
+  immutable: true,
+  maxAge: "7d",
+}));
 
 app.use((req, res, next) => {
   const method = req.method.toUpperCase();
@@ -57,28 +71,30 @@ app.use((req, res, next) => {
 
 registerApiRoutes(app);
 
-setInterval(() => {
-  void sendRenewalReminders().catch((error) => console.error("[renewal] job failed", error));
-}, 24 * 60 * 60 * 1000);
-void sendRenewalReminders().catch((error) => console.error("[renewal] startup job failed", error));
+if (process.env.RUN_BACKGROUND_JOBS !== "false") {
+  setInterval(() => {
+    void sendRenewalReminders().catch((error) => console.error("[renewal] job failed", error));
+  }, 24 * 60 * 60 * 1000);
+  void sendRenewalReminders().catch((error) => console.error("[renewal] startup job failed", error));
 
-setInterval(() => {
+  setInterval(() => {
+    void cancelExpiredRenewalPayments().catch((error) =>
+      console.error("[renewal-payment] cleanup failed", error),
+    );
+  }, 30 * 1000);
   void cancelExpiredRenewalPayments().catch((error) =>
-    console.error("[renewal-payment] cleanup failed", error),
+    console.error("[renewal-payment] startup cleanup failed", error),
   );
-}, 30 * 1000);
-void cancelExpiredRenewalPayments().catch((error) =>
-  console.error("[renewal-payment] startup cleanup failed", error),
-);
 
-setInterval(() => {
+  setInterval(() => {
+    void syncMemberLifecycle().catch((error) =>
+      console.error("[member-lifecycle] job failed", error),
+    );
+  }, 60 * 60 * 1000);
   void syncMemberLifecycle().catch((error) =>
-    console.error("[member-lifecycle] job failed", error),
+    console.error("[member-lifecycle] startup job failed", error),
   );
-}, 60 * 60 * 1000);
-void syncMemberLifecycle().catch((error) =>
-  console.error("[member-lifecycle] startup job failed", error),
-);
+}
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err instanceof AuthError) {
@@ -98,6 +114,8 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 
 app.use((_req, res) => res.status(404).json({ message: "API endpoint not found." }));
 
-app.listen(env.port, () => {
-  console.log(`Gym CRM backend listening on :${env.port}`);
-});
+if (process.env.CLOUDFLARE_WORKER !== "true") {
+  app.listen(env.port, () => {
+    console.log(`Gym CRM backend listening on :${env.port}`);
+  });
+}

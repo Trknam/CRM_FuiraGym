@@ -1,0 +1,4 @@
+import { Modal } from "@/components/ui/modal";
+export function ConfirmDialog({ open, title = "Xác nhận thao tác", message, confirmLabel = "Xác nhận", onConfirm, onClose }: { open: boolean; title?: string; message: string; confirmLabel?: string; onConfirm: () => void; onClose: () => void }) {
+    return <Modal open={open} title={title} onClose={onClose}><p className="text-sm text-[var(--muted)]">{message}</p><div className="mt-6 flex justify-end gap-2"><button type="button" className="btn btn-secondary" onClick={onClose}>Hủy</button><button type="button" className="btn btn-danger" onClick={onConfirm}>{confirmLabel}</button></div></Modal>;
+}

@@ -1,0 +1,70 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Hội viên" as Member
+actor "Staff" as Staff
+boundary "Giao diện Hội viên" as MemberUI
+boundary "Giao diện Staff" as StaffUI
+control "MembershipController" as MembershipCtrl
+control "TransactionController" as TransactionCtrl
+entity "Gói tập" as Package
+entity "Giao dịch" as Transaction
+database "Cơ sở dữ liệu" as DB
+
+Member -> MemberUI: Xem gói tập
+MemberUI -> MembershipCtrl: Yêu cầu thông tin gói
+MembershipCtrl -> Package: Truy vấn gói
+Package -> DB: Lấy thông tin gói
+DB --> Package: Thông tin gói
+Package --> MembershipCtrl: Thông tin gói
+MembershipCtrl --> MemberUI: Trả thông tin
+MemberUI --> Member: Hiển thị gói tập
+
+Member -> MemberUI: Gửi yêu cầu gia hạn
+MemberUI -> MembershipCtrl: Gửi yêu cầu gia hạn
+MembershipCtrl -> DB: Lưu yêu cầu
+DB --> MembershipCtrl: Lưu thành công
+MembershipCtrl --> MemberUI: Yêu cầu đã được ghi nhận
+MemberUI --> Member: Thông báo kết quả
+
+Staff -> StaffUI: Xem yêu cầu gia hạn
+StaffUI -> MembershipCtrl: Yêu cầu danh sách
+MembershipCtrl -> DB: Truy vấn yêu cầu
+DB --> MembershipCtrl: Danh sách yêu cầu
+MembershipCtrl --> StaffUI: Trả danh sách
+StaffUI --> Staff: Hiển thị yêu cầu
+
+Staff -> StaffUI: Chọn yêu cầu gia hạn
+StaffUI -> TransactionCtrl: Tạo giao dịch gia hạn
+TransactionCtrl -> Transaction: Tạo giao dịch
+Transaction -> DB: Lưu giao dịch
+DB --> Transaction: Tạo thành công
+Transaction --> TransactionCtrl: Giao dịch
+
+TransactionCtrl --> StaffUI: Hiển thị giao dịch
+StaffUI --> Staff: Hiển thị thông tin thanh toán
+
+Staff -> StaffUI: Xác nhận thanh toán
+StaffUI -> TransactionCtrl: Cập nhật thanh toán
+
+alt Thanh toán thành công
+    TransactionCtrl -> Transaction: Cập nhật trạng thái
+    Transaction -> DB: Lưu trạng thái
+
+    TransactionCtrl -> Package: Cập nhật thời hạn
+    Package -> DB: Lưu thời hạn mới
+    DB --> Package: Cập nhật thành công
+
+    TransactionCtrl --> StaffUI: Gia hạn thành công
+    StaffUI --> Staff: Hiển thị kết quả
+
+    TransactionCtrl --> MemberUI: Gửi thông báo gia hạn
+    MemberUI --> Member: Hiển thị thông báo
+
+else Thanh toán chưa hoàn tất
+    TransactionCtrl --> StaffUI: Thanh toán chưa hoàn tất
+    StaffUI --> Staff: Hiển thị trạng thái
+end
+
+@enduml

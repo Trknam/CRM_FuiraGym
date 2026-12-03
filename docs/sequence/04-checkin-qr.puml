@@ -1,0 +1,56 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Staff" as Staff
+actor "Hội viên" as Member
+boundary "Giao diện Check-in" as CheckinUI
+control "CheckinController" as CheckinCtrl
+entity "Hội viên" as MemberEntity
+entity "Gói tập" as Package
+entity "Lịch sử Check-in" as Checkin
+database "Cơ sở dữ liệu" as DB
+
+Staff -> CheckinUI: Quét / nhập thông tin hội viên
+CheckinUI -> CheckinCtrl: Gửi yêu cầu check-in
+
+CheckinCtrl -> MemberEntity: Tra cứu hội viên
+MemberEntity -> DB: Tìm hội viên
+DB --> MemberEntity: Thông tin hội viên
+MemberEntity --> CheckinCtrl: Thông tin hội viên
+
+CheckinCtrl -> Package: Kiểm tra trạng thái gói
+Package -> DB: Truy vấn trạng thái gói
+DB --> Package: Trạng thái gói
+Package --> CheckinCtrl: Kết quả
+
+alt Gói tập còn hiệu lực
+    CheckinCtrl --> CheckinUI: Cho phép check-in
+    CheckinUI --> Staff: Hiển thị xác nhận
+
+    Staff -> CheckinUI: Xác nhận check-in
+    CheckinUI -> CheckinCtrl: Ghi nhận check-in
+
+    CheckinCtrl -> Checkin: Tạo lịch sử check-in
+    Checkin -> DB: Lưu lịch sử
+    DB --> Checkin: Lưu thành công
+
+    Checkin --> CheckinCtrl: Kết quả
+    CheckinCtrl --> CheckinUI: Check-in thành công
+    CheckinUI --> Staff: Hiển thị kết quả
+
+else Gói tập hết hạn / không hợp lệ
+    CheckinCtrl --> CheckinUI: Từ chối check-in
+    CheckinUI --> Staff: Hiển thị lý do
+end
+
+Member -> CheckinUI: Xem lịch sử check-in
+CheckinUI -> CheckinCtrl: Yêu cầu lịch sử
+CheckinCtrl -> Checkin: Truy vấn lịch sử
+Checkin -> DB: Lấy lịch sử
+DB --> Checkin: Danh sách lịch sử
+Checkin --> CheckinCtrl: Trả lịch sử
+CheckinCtrl --> CheckinUI: Hiển thị lịch sử
+CheckinUI --> Member: Xem lịch sử check-in
+
+@enduml

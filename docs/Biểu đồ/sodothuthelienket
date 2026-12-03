@@ -1,0 +1,55 @@
+@startuml
+!theme plain
+left to right direction
+
+skinparam linetype ortho
+skinparam shadowing false
+
+skinparam entity {
+    BackgroundColor White
+    BorderColor Black
+    FontColor Black
+}
+
+entity "USER" as USER
+entity "SESSION" as SESSION
+entity "TRAINER_PROFILE" as TRAINER_PROFILE
+
+entity "LEAD" as LEAD
+entity "MEMBER" as MEMBER
+entity "CRM_ACTIVITY" as CRM_ACTIVITY
+
+entity "GYM_PACKAGE" as GYM_PACKAGE
+entity "MEMBERSHIP" as MEMBERSHIP
+entity "PAYMENT" as PAYMENT
+entity "CHECK_IN" as CHECK_IN
+
+entity "EXERCISE" as EXERCISE
+entity "WORKOUT_PLAN" as WORKOUT_PLAN
+entity "WORKOUT_DAY" as WORKOUT_DAY
+entity "WORKOUT_EXERCISE" as WORKOUT_EXERCISE
+
+entity "GYM_SETTING" as GYM_SETTING
+
+
+USER ||--o{ SESSION
+USER ||--o| TRAINER_PROFILE
+
+LEAD ||--o{ CRM_ACTIVITY
+MEMBER ||--o{ CRM_ACTIVITY
+USER ||--o{ CRM_ACTIVITY
+
+MEMBER ||--o{ MEMBERSHIP
+GYM_PACKAGE ||--o{ MEMBERSHIP
+
+MEMBER ||--o{ PAYMENT
+MEMBERSHIP ||--o{ PAYMENT
+
+MEMBER ||--o{ CHECK_IN
+
+MEMBER ||--o{ WORKOUT_PLAN
+WORKOUT_PLAN ||--o{ WORKOUT_DAY
+WORKOUT_DAY ||--o{ WORKOUT_EXERCISE
+EXERCISE ||--o{ WORKOUT_EXERCISE
+
+@enduml

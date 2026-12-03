@@ -1,5 +1,7 @@
-import { ChevronRight, Clock3, Dumbbell, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { ChevronRight, Dumbbell, Printer, ShieldCheck } from "lucide-react";
 import type { WorkoutPlan } from "./workout-types";
+import { ExerciseDetailDialog, type ExerciseDetail } from "@/components/modules/exercise-detail-dialog";
 
 export function WorkoutPreview({
     result,
@@ -13,6 +15,7 @@ export function WorkoutPreview({
     };
 }) {
     const { plan } = result;
+    const [selectedExercise, setSelectedExercise] = useState<ExerciseDetail | null>(null);
     return (
         <div>
             <div className="mb-5 flex items-start justify-between gap-4">
@@ -23,9 +26,19 @@ export function WorkoutPreview({
                         phút/buổi
                     </p>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                    AI Generated
-                </span>
+                <div className="flex items-center gap-2 print:hidden">
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="inline-flex items-center gap-2 rounded-lg border border-[#e8ebf2] px-3 py-2 text-xs font-semibold text-[#344054] hover:bg-[#f8fafc]"
+                    >
+                        <Printer size={14} />
+                        In kế hoạch
+                    </button>
+                    <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                        AI Generated
+                    </span>
+                </div>
             </div>
             <div className="mb-4 grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl bg-[#f7f7ff] p-3 text-xs">
@@ -45,7 +58,7 @@ export function WorkoutPreview({
                 <p className="text-sm font-semibold">{result.summary}</p>
                 <p className="mt-2 text-sm leading-6 text-[#667085]">{result.rationale}</p>
             </div>
-            <div className="max-h-[560px] overflow-y-auto pr-2 [scrollbar-width:thin]">
+            <div className="max-h-[560px] overflow-y-auto pr-2 [scrollbar-width:thin] print:max-h-none print:overflow-visible print:pr-0">
                 <div className="grid gap-3">
                 {plan.days.map((day) => (
                     <div key={day.id} className="rounded-xl border border-[#e8ebf2] p-4">
@@ -64,9 +77,9 @@ export function WorkoutPreview({
                                 <div key={item.id} className="rounded-lg bg-[#fafbfc] p-3">
                                     <div className="flex items-center justify-between gap-3">
                                         <div>
-                                            <p className="text-sm font-semibold">
-                                                {item.exercise.name}
-                                            </p>
+                                            <button type="button" className="text-left text-sm font-semibold text-indigo-700 hover:underline" onClick={() => setSelectedExercise({ ...item.exercise, equipment: item.exercise.equipment ?? "", description: item.exercise.description ?? "" })}>
+                                                {item.exercise.name} · Xem hướng dẫn
+                                            </button>
                                             <p className="mt-1 text-xs text-[#98a2b3]">
                                                 {item.exercise.muscle} ·{" "}
                                                 {item.exercise.equipment || "Không dụng cụ"}
@@ -109,6 +122,7 @@ export function WorkoutPreview({
                     </div>
                 </div>
             </div>
+            {selectedExercise && <ExerciseDetailDialog exercise={selectedExercise} onClose={() => setSelectedExercise(null)} />}
         </div>
     );
 }

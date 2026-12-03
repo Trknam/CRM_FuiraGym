@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 type AuditRow = {
     id: string;
@@ -36,6 +38,13 @@ export default function AuditPage() {
     return (
         <div className="space-y-6 p-5 md:p-8">
             <div>
+                <Link
+                    href="/settings"
+                    className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-[var(--muted)] transition hover:text-[var(--foreground)]"
+                >
+                    <ArrowLeft size={16} />
+                    Quay lại Cài đặt
+                </Link>
                 <h1 className="text-2xl font-bold">Audit</h1>
                 <p className="mt-1 text-sm text-[var(--muted)]">
                     Theo dõi nhân viên nào thực hiện thao tác nào trong hệ thống.

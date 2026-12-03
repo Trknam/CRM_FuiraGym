@@ -1,0 +1,60 @@
+@startuml
+!theme plain
+title Biểu đồ hoạt động Hybrid - Gia hạn gói tập
+
+|Hội viên|
+start
+:Đăng nhập;
+:Xem gói tập;
+:Xem trạng thái gói;
+:Gửi yêu cầu gia hạn;
+
+|Hệ thống|
+:Ghi nhận yêu cầu;
+:Thông báo yêu cầu gia hạn;
+
+|Staff|
+:Tiếp nhận yêu cầu;
+:Kiểm tra thông tin hội viên;
+:Kiểm tra gói tập;
+
+if (Yêu cầu hợp lệ?) then (Có)
+    :Tạo giao dịch gia hạn;
+
+    |Hệ thống|
+    :Lưu thông tin giao dịch;
+
+    |Staff|
+    :Xử lý thanh toán;
+
+    |Hệ thống|
+    :Kiểm tra kết quả thanh toán;
+
+    if (Thanh toán thành công?) then (Có)
+        :Cập nhật giao dịch;
+        :Cập nhật thời hạn gói;
+        :Cập nhật trạng thái gói;
+        :Ghi nhật ký hoạt động;
+        :Gửi thông báo;
+
+        |Hội viên|
+        :Nhận thông báo gia hạn thành công;
+
+        stop
+    else (Không)
+        :Thông báo thanh toán chưa hoàn tất;
+
+        |Staff|
+        :Xử lý lại thanh toán;
+    endif
+
+else (Không)
+    |Hệ thống|
+    :Thông báo yêu cầu không hợp lệ;
+
+    |Hội viên|
+    :Nhận thông báo;
+endif
+
+stop
+@enduml

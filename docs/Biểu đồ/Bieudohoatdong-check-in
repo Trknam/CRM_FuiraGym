@@ -1,0 +1,38 @@
+@startuml
+!theme plain
+title Biểu đồ hoạt động Hybrid - Check-in hội viên
+
+|Staff|
+start
+:Tiếp nhận yêu cầu check-in;
+:Tra cứu hội viên;
+
+|Hệ thống|
+:Kiểm tra thông tin hội viên;
+:Kiểm tra trạng thái gói tập;
+
+if (Gói tập còn hiệu lực?) then (Có)
+    :Cho phép check-in;
+
+    |Staff|
+    :Xác nhận check-in;
+
+    |Hệ thống|
+    :Ghi nhận thời gian check-in;
+    :Lưu lịch sử check-in;
+    :Ghi nhận nhật ký hoạt động;
+
+    |Hội viên|
+    :Xem lịch sử check-in;
+
+    stop
+else (Không)
+    :Từ chối check-in;
+    :Thông báo gói tập không còn hiệu lực;
+
+    |Staff|
+    :Thông báo cho hội viên;
+
+    stop
+endif
+@enduml

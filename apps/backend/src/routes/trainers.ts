@@ -4,6 +4,7 @@ import { requirePermission, getAccessibleBranchIds } from "../auth/authorization
 import { cacheDelete } from "../cache/valkey";
 import { cacheKeys } from "../cache/keys";
 import { defaultBranchId } from "../api/branches";
+import { recordActivity } from "../services/activity";
 
 export const trainersRoutes = Router();
 
@@ -62,6 +63,7 @@ trainersRoutes.post("/", async (req, res) => {
     if (duplicate) return res.status(409).json({ message: "Email hoặc số điện thoại PT đã tồn tại." });
     const trainer = await prisma.trainer.create({ data: { branchId, fullName: name, email, phone, specialty, bio, hourlyRate: hourlyRate === null ? undefined : hourlyRate } });
     await cacheDelete(cacheKeys.trainers("all"));
+    await recordActivity({ req, action: "đã tạo PT / Trainer", entity: "trainer", entityId: trainer.id, targetName: trainer.fullName, branchId });
     return res.status(201).json({ data: mapTrainer(trainer) });
   } catch (error) {
     const status = (error as any)?.status;
@@ -95,6 +97,7 @@ trainersRoutes.patch("/", async (req, res) => {
     if (duplicate) return res.status(409).json({ message: "Email hoặc số điện thoại PT đã được sử dụng." });
     const updated = await prisma.trainer.update({ where: { id }, data: { fullName: name, email, phone, specialty, bio, hourlyRate, isActive } });
     await cacheDelete(cacheKeys.trainers("all"));
+    await recordActivity({ req, action: "đã cập nhật PT / Trainer", entity: "trainer", entityId: updated.id, targetName: updated.fullName, branchId });
     return res.json({ data: mapTrainer(updated) });
   } catch (error) {
     const status = (error as any)?.status;
@@ -114,6 +117,7 @@ trainersRoutes.delete("/", async (req, res) => {
     if (!existing) return res.status(404).json({ message: "Không tìm thấy PT." });
     await prisma.trainer.update({ where: { id }, data: { isActive: false } });
     await cacheDelete(cacheKeys.trainers("all"));
+    await recordActivity({ req, action: "đã chuyển PT sang trạng thái Tạm nghỉ", entity: "trainer", entityId: existing.id, targetName: existing.fullName, branchId });
     return res.json({ message: "Đã chuyển PT sang trạng thái Tạm nghỉ." });
   } catch (error) {
     const status = (error as any)?.status;

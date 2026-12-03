@@ -17,9 +17,11 @@ import {
     HeartHandshake,
     BarChart3,
     Settings,
+    CalendarDays,
+    Bell,
 } from "lucide-react";
 
-const groups = [
+const adminGroups = [
     { title: "TỔNG QUAN", items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }] },
     {
         title: "QUẢN LÝ",
@@ -43,9 +45,53 @@ const groups = [
     },
 ];
 
+const staffGroups = adminGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.href !== "/reports"),
+}));
+
+const memberItems = [
+    { href: "/member", label: "Trang chủ", icon: LayoutDashboard },
+    { href: "/member#profile", label: "Thông tin cá nhân", icon: Users },
+    { href: "/member#membership", label: "Gói tập của tôi", icon: Dumbbell },
+    { href: "/member#payments", label: "Lịch sử thanh toán", icon: CreditCard },
+    { href: "/member#checkins", label: "Lịch sử check-in", icon: QrCode },
+    { href: "/member#trainer", label: "Huấn luyện viên", icon: UserCog },
+    { href: "/member#exercises", label: "Bài tập", icon: LibraryBig },
+    { href: "/member#ai-workout", label: "AI Workout", icon: Sparkles },
+    { href: "/member#schedule", label: "Lịch tập của tôi", icon: CalendarDays },
+    { href: "/member#notifications", label: "Thông báo", icon: Bell },
+];
+
 export function Sidebar() {
     const pathname = usePathname();
     const { user, can } = useAuth();
+    if (user.role === "MEMBER") {
+        return (
+            <aside className="fixed left-0 top-0 z-30 hidden h-screen w-[250px] border-r border-[#e8ebf2] bg-white md:block">
+                <div className="flex h-[72px] items-center gap-3 border-b border-[#e8ebf2] px-5">
+                    <Image src="/Logokemten.png" alt="FuiraGym" width={180} height={54} className="h-11 w-auto object-contain" priority />
+                </div>
+                <nav className="flex h-[calc(100vh-72px)] flex-col px-3 py-5">
+                    <div className="mb-2 px-3 text-[10px] font-bold tracking-[.14em] text-[#98a2b3]">HỘI VIÊN</div>
+                    <div className="space-y-1">
+                        {memberItems.map(({ href, label, icon: Icon }) => {
+                            const target = href.split("#")[0];
+                            const hash = href.includes("#") ? href.split("#")[1] : "";
+                            const active = target === "/member" && pathname === "/member" && (!hash || typeof window === "undefined");
+                            return (
+                                <Link key={href} href={href} className={`sidebar-item ${active ? "active" : ""}`}>
+                                    <Icon size={18} />
+                                    <span className="text-sm">{label}</span>
+                                </Link>
+                            );
+                        })}
+                    </div>
+                </nav>
+            </aside>
+        );
+    }
+    const groups = user.role === "SUPER_ADMIN" ? adminGroups : staffGroups;
     const visibleGroups = groups.map((group) => ({
         ...group,
         items: group.items.filter((item) => {

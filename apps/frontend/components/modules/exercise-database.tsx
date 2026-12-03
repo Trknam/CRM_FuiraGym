@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
     ChevronLeft,
     ChevronRight,
+    Eye,
     Filter,
     Pencil,
     Plus,
@@ -13,15 +14,10 @@ import {
     X,
 } from "lucide-react";
 import { PageTitle } from "@/components/ui/page-title";
+import { ExerciseDetailDialog, type ExerciseDetail } from "@/components/modules/exercise-detail-dialog";
+import { useAuth } from "@/components/auth/auth-context";
 
-type Exercise = {
-    id: string;
-    name: string;
-    muscle: string;
-    equipment: string;
-    level: string;
-    description: string;
-};
+type Exercise = ExerciseDetail;
 
 const PAGE_SIZE = 20;
 const LEVELS = ["Tất cả trình độ", "Beginner", "Intermediate", "Advanced"];
@@ -35,6 +31,7 @@ const normalize = (value: unknown) =>
         .replace(/đ/g, "d");
 
 export function ExerciseDatabase() {
+    const { can } = useAuth();
     const [items, setItems] = useState<Exercise[]>([]);
     const [query, setQuery] = useState("");
     const [muscle, setMuscle] = useState("Tất cả nhóm cơ");
@@ -48,6 +45,7 @@ export function ExerciseDatabase() {
     const [editing, setEditing] = useState<Exercise | null>(null);
     const [open, setOpen] = useState(false);
     const [showFilters, setShowFilters] = useState(true);
+    const [viewing, setViewing] = useState<Exercise | null>(null);
 
     async function loadItems() {
         setLoading(true);
@@ -173,7 +171,10 @@ export function ExerciseDatabase() {
             equipment: String(form.get("equipment") ?? "").trim(),
             level: String(form.get("level") ?? "Beginner"),
             description: String(form.get("description") ?? "").trim(),
+            instructions: String(form.get("instructions") ?? "").trim(),
+            safetyNotes: String(form.get("safetyNotes") ?? "").trim(),
         };
+        let savedExercise: Exercise | null = null;
         try {
             const response = await fetch("/api/exercises", {
                 method: editing ? "PATCH" : "POST",
@@ -182,7 +183,19 @@ export function ExerciseDatabase() {
             });
             const result = await response.json();
             if (!response.ok) throw new Error(result.message || "Không thể lưu bài tập.");
-            const saved = result.data as Exercise;
+            let saved = result.data as Exercise;
+            savedExercise = saved;
+            if (!editing) setEditing(saved);
+            const mediaFiles = form.getAll("mediaFiles").filter((value): value is File => value instanceof File && value.size > 0);
+            if (mediaFiles.length) {
+                const mediaForm = new FormData();
+                mediaFiles.forEach((file) => mediaForm.append("files", file));
+                const uploadResponse = await fetch(`/api/exercises/${saved.id}/media`, { method: "POST", body: mediaForm });
+                const uploadResult = await uploadResponse.json();
+                if (!uploadResponse.ok) throw new Error(uploadResult.message || "Không thể tải ảnh/video lên.");
+                saved = { ...saved, media: uploadResult.data ?? [] };
+                savedExercise = saved;
+            }
             setItems((current) =>
                 editing
                     ? current.map((item) => (item.id === editing.id ? saved : item))
@@ -191,6 +204,13 @@ export function ExerciseDatabase() {
             setOpen(false);
             setPage(1);
         } catch (err) {
+            if (savedExercise) {
+                const recovered = savedExercise;
+                setEditing(recovered);
+                setItems((current) => current.some((item) => item.id === recovered.id)
+                    ? current.map((item) => item.id === recovered.id ? recovered : item)
+                    : [recovered, ...current]);
+            }
             setError(err instanceof Error ? err.message : "Không thể lưu bài tập.");
         } finally {
             setSaving(false);
@@ -211,12 +231,12 @@ export function ExerciseDatabase() {
             <PageTitle
                 title="Exercise Database"
                 description="Kho bài tập tập trung cho nhân viên tra cứu nhanh và AI Workout Planner chọn bài an toàn."
-                action={
+                action={can("exercise.create") ? (
                     <button className="btn btn-primary" onClick={openCreate}>
                         <Plus size={17} />
                         Thêm bài tập
                     </button>
-                }
+                ) : undefined}
             />
 
             <div className="px-5 pb-8 md:px-8">
@@ -357,6 +377,9 @@ export function ExerciseDatabase() {
                                         <tr className="table-row" key={item.id}>
                                             <td className="px-5 py-3.5">
                                                 <div className="font-semibold">{item.name}</div>
+                                                <button type="button" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline" onClick={() => setViewing(item)}>
+                                                    <Eye size={13} /> Xem chi tiết
+                                                </button>
                                                 <div className="mt-0.5 text-[11px] text-[var(--subtle)]">
                                                     ID: {item.id.slice(0, 10)}...
                                                 </div>
@@ -390,19 +413,26 @@ export function ExerciseDatabase() {
                                             <td className="px-5 py-3.5">
                                                 <div className="flex justify-end gap-1">
                                                     <button
+                                                        aria-label="Xem chi tiết bài tập"
+                                                        className="btn btn-secondary !p-2"
+                                                        onClick={() => setViewing(item)}
+                                                    >
+                                                        <Eye size={15} />
+                                                    </button>
+                                                    {can("exercise.update") && <button
                                                         aria-label="Sửa bài tập"
                                                         className="btn btn-secondary !p-2"
                                                         onClick={() => openEdit(item)}
                                                     >
                                                         <Pencil size={15} />
-                                                    </button>
-                                                    <button
+                                                    </button>}
+                                                    {can("exercise.delete") && <button
                                                         aria-label="Xóa bài tập"
                                                         className="btn btn-danger !p-2"
                                                         onClick={() => remove(item.id)}
                                                     >
                                                         <Trash2 size={15} />
-                                                    </button>
+                                                    </button>}
                                                 </div>
                                             </td>
                                         </tr>
@@ -534,6 +564,39 @@ export function ExerciseDatabase() {
                                     placeholder="Mô tả ngắn về kỹ thuật và mục tiêu của bài tập..."
                                 />
                             </label>
+                            <label className="text-sm font-semibold sm:col-span-2">
+                                Các bước thực hiện
+                                <textarea name="instructions" defaultValue={editing?.instructions ?? ""} className="field mt-2 min-h-28 resize-y" placeholder="Mỗi bước viết trên một dòng..." />
+                            </label>
+                            <label className="text-sm font-semibold sm:col-span-2">
+                                Lưu ý an toàn
+                                <textarea name="safetyNotes" defaultValue={editing?.safetyNotes ?? ""} className="field mt-2 min-h-20 resize-y" placeholder="Các lỗi kỹ thuật hoặc lưu ý cần tránh..." />
+                            </label>
+                            <label className="text-sm font-semibold sm:col-span-2">
+                                Ảnh / video hướng dẫn
+                                <input name="mediaFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" className="field mt-2" />
+                                <span className="mt-1 block text-xs font-normal text-[var(--muted)]">Tối đa 8 ảnh (10 MB/ảnh) và 2 video (100 MB/video). Có thể chọn nhiều tệp cùng lúc.</span>
+                            </label>
+                            {editing?.media?.length ? (
+                                <div className="sm:col-span-2">
+                                    <p className="mb-2 text-sm font-semibold">Tệp đã đính kèm</p>
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        {editing.media.map((media) => (
+                                            <div key={media.id} className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] p-2 text-xs">
+                                                <span className="min-w-0 truncate">{media.type === "IMAGE" ? "Ảnh" : "Video"}: {media.originalName}</span>
+                                                <button type="button" className="text-red-600 hover:underline" onClick={async () => {
+                                                    const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}`, { method: "DELETE" });
+                                                    const payload = await response.json();
+                                                    if (!response.ok) { setError(payload.message || "Không thể xóa tệp."); return; }
+                                                    const nextMedia = editing.media?.filter((entry) => entry.id !== media.id) ?? [];
+                                                    setEditing({ ...editing, media: nextMedia });
+                                                    setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
+                                                }}>Xóa</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
                         <div className="mt-6 flex justify-end gap-2">
                             <button
@@ -550,6 +613,7 @@ export function ExerciseDatabase() {
                     </form>
                 </div>
             )}
+            {viewing && <ExerciseDetailDialog exercise={viewing} onClose={() => setViewing(null)} />}
         </>
     );
 }

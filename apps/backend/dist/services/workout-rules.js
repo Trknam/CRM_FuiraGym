@@ -11,49 +11,49 @@ const LIMITATION_RULES = [
         id: "lower-back",
         label: "lưng",
         keys: ["dau lung", "lung", "that lung", "lumbar", "lower back", "back pain"],
-        blocked: ["deadlift", "romanian deadlift", "dumbbell rdl", "good morning", "back squat", "barbell back squat", "barbell squat"],
+        blocked: ["deadlift", "romanian deadlift", "dumbbell rdl", "good morning", "back squat", "barbell back squat", "barbell squat", "gập lưng", "gap lung", "nâng tạ từ sàn", "nang ta tu san"],
     },
     {
         id: "knee",
         label: "gối",
         keys: ["dau goi", "goi", "knee", "knee pain"],
-        blocked: ["squat", "leg press", "leg extension", "lunge", "jump", "running", "chay", "step up", "bulgarian split squat"],
+        blocked: ["squat", "leg press", "leg extension", "lunge", "jump", "running", "chay", "step up", "bulgarian split squat", "duoi goi", "đá chân", "da chan", "nhảy hộp", "nhay hop"],
     },
     {
         id: "foot-ankle",
         label: "bàn chân / cổ chân",
         keys: ["dau chan", "ban chan", "dau ban chan", "co chan", "ankle", "foot", "foot pain", "ankle pain"],
-        blocked: ["running", "chay", "jump", "nhay", "calf raise", "walking lunge", "lunge", "step up", "bulgarian split squat", "treadmill"],
+        blocked: ["running", "chay", "jump", "nhay", "calf raise", "walking lunge", "lunge", "step up", "bulgarian split squat", "treadmill", "nhảy dây", "nhay day", "đạp xe đứng", "dap xe dung"],
     },
     {
         id: "shoulder",
         label: "vai",
         keys: ["dau vai", "vai", "shoulder", "shoulder pain"],
-        blocked: ["overhead press", "shoulder press", "upright row", "lateral raise", "reverse fly", "behind neck", "pull up"],
+        blocked: ["overhead press", "shoulder press", "upright row", "lateral raise", "reverse fly", "behind neck", "pull up", "đẩy tạ qua đầu", "day ta qua dau", "dang tạ ngang", "dang ta ngang"],
     },
     {
         id: "wrist",
         label: "cổ tay",
         keys: ["dau co tay", "co tay", "wrist", "wrist pain"],
-        blocked: ["bench press", "push up", "barbell curl", "biceps curl", "hammer curl", "front squat", "plank"],
+        blocked: ["bench press", "push up", "barbell curl", "biceps curl", "hammer curl", "front squat", "plank", "chống đẩy", "chong day", "cuốn cổ tay", "cuon co tay"],
     },
     {
         id: "elbow",
         label: "khuỷu tay",
         keys: ["dau khuyu tay", "khuyu tay", "elbow", "elbow pain"],
-        blocked: ["triceps extension", "skull crusher", "pushdown", "biceps curl", "barbell curl", "hammer curl", "close grip bench"],
+        blocked: ["triceps extension", "skull crusher", "pushdown", "biceps curl", "barbell curl", "hammer curl", "close grip bench", "duoi tay sau", "duỗi tay sau", "cuon tay truoc", "cuốn tay trước"],
     },
     {
         id: "hip",
         label: "hông",
         keys: ["dau hong", "hong", "hip", "hip pain"],
-        blocked: ["deep squat", "squat", "lunge", "hip thrust", "step up", "bulgarian split squat"],
+        blocked: ["deep squat", "squat", "lunge", "hip thrust", "step up", "bulgarian split squat", "đẩy hông", "day hong", "đá chân", "da chan"],
     },
     {
         id: "neck",
         label: "cổ",
         keys: ["dau co", "co", "cervical", "neck", "neck pain"],
-        blocked: ["behind neck", "barbell back squat", "shrug", "upright row", "heavy deadlift"],
+        blocked: ["behind neck", "barbell back squat", "shrug", "upright row", "heavy deadlift", "gánh tạ đòn", "ganh ta don"],
     },
 ];
 function normalized(value) {
@@ -62,6 +62,13 @@ function normalized(value) {
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .replace(/đ/g, "d");
+}
+function includesTerm(haystack, term) {
+    const normalizedHaystack = normalized(haystack);
+    const normalizedTerm = normalized(term);
+    // Normalize Vietnamese text and punctuation so exercise labels like "Duỗi gối" are
+    // caught by the same safety rules as their English equivalents.
+    return normalizedHaystack.includes(normalizedTerm);
 }
 function parseLimitations(value) {
     const raw = Array.isArray(value) ? value : [value ?? ""];
@@ -97,11 +104,11 @@ function matchedLimitationIds(exercise, limitations) {
     const texts = parseLimitations(limitations).map(normalized);
     if (!texts.length)
         return [];
-    const haystack = normalized(`${exercise.name} ${exercise.muscle} ${exercise.description ?? ""}`);
+    const haystack = `${exercise.name} ${exercise.muscle} ${exercise.description ?? ""} ${exercise.equipment ?? ""}`;
     return LIMITATION_RULES
         .filter((rule) => {
         const active = texts.some((text) => rule.keys.some((key) => text.includes(normalized(key))));
-        return active && rule.blocked.some((key) => haystack.includes(normalized(key)));
+        return active && rule.blocked.some((key) => includesTerm(haystack, key));
     })
         .map((rule) => rule.id);
 }

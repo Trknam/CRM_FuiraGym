@@ -7,6 +7,7 @@ const authorization_1 = require("../auth/authorization");
 const valkey_1 = require("../cache/valkey");
 const keys_1 = require("../cache/keys");
 const branches_1 = require("../api/branches");
+const activity_1 = require("../services/activity");
 exports.packagesRoutes = (0, express_1.Router)();
 const label = (s) => (s === "ACTIVE" ? "Đang bán" : "Tạm dừng");
 const map = (x) => ({
@@ -76,6 +77,7 @@ exports.packagesRoutes.post("/", async (req, res) => {
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(branchId, "all"));
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(branchId, "ACTIVE"));
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(branchId, "INACTIVE"));
+        await (0, activity_1.recordActivity)({ req, action: "đã tạo gói tập", entity: "package", entityId: row.id, targetName: row.name, branchId, details: "Thời hạn: " + row.durationDays + " ngày; giá: " + Number(row.price).toLocaleString("vi-VN") + " VNĐ." });
         return res.status(201).json({ data: map(row) });
     }
     catch (error) {
@@ -116,6 +118,7 @@ exports.packagesRoutes.patch("/", async (req, res) => {
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(existing.branchId, "all"));
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(existing.branchId, "ACTIVE"));
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(existing.branchId, "INACTIVE"));
+        await (0, activity_1.recordActivity)({ req, action: "đã cập nhật gói tập", entity: "package", entityId: row.id, targetName: row.name, branchId: row.branchId, details: "Thời hạn: " + row.durationDays + " ngày; giá: " + Number(row.price).toLocaleString("vi-VN") + " VNĐ; trạng thái: " + row.status + "." });
         return res.json({ data: map(row) });
     }
     catch (error) {
@@ -145,6 +148,8 @@ exports.packagesRoutes.delete("/", async (req, res) => {
             await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(branchId, "ACTIVE"));
             await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.packages(branchId, "INACTIVE"));
         }
+        for (const item of existing)
+            await (0, activity_1.recordActivity)({ req, action: "đã tạm dừng gói tập", entity: "package", entityId: item.id, targetName: item.name, branchId: item.branchId });
         return res.json({ message: "Đã tạm dừng gói tập.", data: updated.map(map) });
     }
     catch (error) {

@@ -6,7 +6,7 @@ import type { Request } from "express";
 import type { Permission } from "./permissions";
 import { hasPermission } from "./permissions";
 
-export type AppRole = "SUPER_ADMIN" | "BRANCH_MANAGER" | "STAFF";
+export type AppRole = "SUPER_ADMIN" | "BRANCH_MANAGER" | "STAFF" | "MEMBER";
 
 export class AuthError extends Error {
   constructor(public readonly status: 401 | 403, message: "UNAUTHORIZED" | "FORBIDDEN") {

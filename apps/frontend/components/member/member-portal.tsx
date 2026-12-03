@@ -1,0 +1,494 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+    Bell,
+    CalendarDays,
+    Check,
+    CheckCircle2,
+    CreditCard,
+    Dumbbell,
+    Mail,
+    MapPin,
+    Pencil,
+    Phone,
+    RefreshCw,
+    Sparkles,
+    UserRound,
+    X,
+} from "lucide-react";
+import { ExerciseDetailDialog, type ExerciseDetail } from "@/components/modules/exercise-detail-dialog";
+
+type PortalData = {
+    member: {
+        id: string;
+        memberCode: string;
+        fullName: string;
+        phone: string;
+        email: string | null;
+        dateOfBirth: string | null;
+        address: string | null;
+        status: string;
+        joinedAt: string;
+        branch: { name: string; phone: string | null; email: string | null; address: string | null };
+    };
+    membership: any | null;
+    memberships: any[];
+    checkIns: any[];
+    payments: any[];
+    workoutPlans: any[];
+    trainers: any[];
+    exercises: any[];
+    notifications: any[];
+};
+
+const initialWorkoutForm = {
+    goal: "Tăng cơ",
+    level: "Beginner",
+    sessionsPerWeek: 3,
+    durationMinutes: 60,
+    equipment: "Gym đầy đủ thiết bị",
+    limitations: "",
+    preferences: "",
+};
+
+function formatDate(value: string | null | undefined) {
+    return value ? new Date(value).toLocaleDateString("vi-VN") : "—";
+}
+
+function formatMoney(value: unknown) {
+    return Number(value ?? 0).toLocaleString("vi-VN") + " đ";
+}
+
+function membershipLabel(status: string | undefined) {
+    if (status === "ACTIVE") return "Đang hoạt động";
+    if (status === "EXPIRED") return "Hết hạn";
+    if (status === "CANCELLED") return "Đã hủy";
+    return "Chưa có gói";
+}
+
+export function MemberPortal() {
+    const [data, setData] = useState<PortalData | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [renewing, setRenewing] = useState(false);
+    const [renewal, setRenewal] = useState<any | null>(null);
+    const [editingProfile, setEditingProfile] = useState(false);
+    const [savingProfile, setSavingProfile] = useState(false);
+    const [generatingWorkout, setGeneratingWorkout] = useState(false);
+    const [workoutForm, setWorkoutForm] = useState(initialWorkoutForm);
+    const [exerciseSearch, setExerciseSearch] = useState("");
+    const [selectedExercise, setSelectedExercise] = useState<ExerciseDetail | null>(null);
+
+    async function load() {
+        setLoading(true);
+        setError("");
+        try {
+            const response = await fetch("/api/member-portal", {
+                credentials: "include",
+                cache: "no-store",
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message ?? "Không thể tải thông tin hội viên.");
+            setData(payload.data);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Không thể tải thông tin hội viên.");
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        void load();
+    }, []);
+
+    const daysLeft = useMemo(() => {
+        if (!data?.membership?.endDate) return null;
+        return Math.ceil((new Date(data.membership.endDate).getTime() - Date.now()) / 86400000);
+    }, [data?.membership?.endDate]);
+
+    const filteredExercises = useMemo(() => {
+        const query = exerciseSearch.trim().toLowerCase();
+        if (!query) return data?.exercises.slice(0, 16) ?? [];
+        return (data?.exercises ?? []).filter((item) =>
+            [item.name, item.muscle, item.level, item.equipment].some((value) =>
+                String(value ?? "").toLowerCase().includes(query),
+            ),
+        ).slice(0, 24);
+    }, [data?.exercises, exerciseSearch]);
+
+    async function requestRenewal() {
+        setRenewing(true);
+        setError("");
+        try {
+            const response = await fetch("/api/member-portal/renewal", {
+                method: "POST",
+                credentials: "include",
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message ?? "Không thể đăng ký gia hạn.");
+            setRenewal(payload.data);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Không thể đăng ký gia hạn.");
+        } finally {
+            setRenewing(false);
+        }
+    }
+
+    async function saveProfile(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setSavingProfile(true);
+        setError("");
+        const form = new FormData(event.currentTarget);
+        try {
+            const response = await fetch("/api/member-portal/profile", {
+                method: "PATCH",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    fullName: String(form.get("fullName") ?? ""),
+                    phone: String(form.get("phone") ?? ""),
+                    email: String(form.get("email") ?? ""),
+                    address: String(form.get("address") ?? ""),
+                    dateOfBirth: String(form.get("dateOfBirth") ?? ""),
+                }),
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message ?? "Không thể cập nhật hồ sơ.");
+            setEditingProfile(false);
+            await load();
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Không thể cập nhật hồ sơ.");
+        } finally {
+            setSavingProfile(false);
+        }
+    }
+
+    async function markNotificationRead(id: string) {
+        const response = await fetch(`/api/notifications/${id}/read`, {
+            method: "PATCH",
+            credentials: "include",
+        });
+        if (!response.ok) return;
+        setData((current) =>
+            current
+                ? {
+                      ...current,
+                      notifications: current.notifications.map((item) =>
+                          item.id === id ? { ...item, isRead: true } : item,
+                      ),
+                  }
+                : current,
+        );
+    }
+
+    async function markAllNotificationsRead() {
+        const response = await fetch("/api/notifications/read-all", {
+            method: "POST",
+            credentials: "include",
+        });
+        if (!response.ok) return;
+        setData((current) =>
+            current
+                ? { ...current, notifications: current.notifications.map((item) => ({ ...item, isRead: true })) }
+                : current,
+        );
+    }
+
+    async function generateWorkout(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!data) return;
+        setGeneratingWorkout(true);
+        setError("");
+        try {
+            const response = await fetch("/api/workouts", {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ memberId: data.member.id, ...workoutForm }),
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message ?? "Không thể tạo giáo án AI.");
+            await load();
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Không thể tạo giáo án AI.");
+        } finally {
+            setGeneratingWorkout(false);
+        }
+    }
+
+    if (loading) {
+        return <div className="p-8 text-sm text-[var(--muted)]">Đang tải trang hội viên...</div>;
+    }
+
+    if (!data) {
+        return (
+            <div className="p-8">
+                <div className="card p-6 text-sm text-[var(--danger)]">{error || "Không có dữ liệu."}</div>
+            </div>
+        );
+    }
+
+    const membership = data.membership;
+    const unreadNotifications = data.notifications.filter((item) => !item.isRead).length;
+
+    return (
+        <div className="space-y-6 p-5 md:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p className="text-sm font-semibold text-[#635bff]">KHU VỰC HỘI VIÊN</p>
+                    <h1 className="mt-1 text-2xl font-bold">Xin chào, {data.member.fullName}</h1>
+                    <p className="mt-1 text-sm text-[var(--muted)]">
+                        Theo dõi hồ sơ, gói tập, thanh toán, check-in và kế hoạch tập luyện cá nhân.
+                    </p>
+                </div>
+                <div className="rounded-xl border border-[var(--border)] bg-white px-4 py-3 text-right">
+                    <div className="text-xs text-[var(--muted)]">Mã hội viên</div>
+                    <div className="mt-1 font-bold">{data.member.memberCode}</div>
+                </div>
+            </div>
+
+            {error && (
+                <div className="rounded-xl border border-[var(--danger)]/20 bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+                    {error}
+                </div>
+            )}
+
+            <div className="grid gap-4 md:grid-cols-4">
+                <div className="card p-5">
+                    <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><CheckCircle2 size={17} /> Trạng thái</div>
+                    <div className="text-xl font-bold">{data.member.status === "ACTIVE" ? "Đang hoạt động" : "Tạm nghỉ / khóa"}</div>
+                </div>
+                <div className="card p-5">
+                    <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><CalendarDays size={17} /> Gói còn lại</div>
+                    <div className="text-xl font-bold">{daysLeft === null ? "—" : Math.max(0, daysLeft) + " ngày"}</div>
+                </div>
+                <div className="card p-5">
+                    <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><Dumbbell size={17} /> Check-in</div>
+                    <div className="text-xl font-bold">{data.checkIns.length} lần</div>
+                </div>
+                <div className="card p-5">
+                    <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><Bell size={17} /> Thông báo</div>
+                    <div className="text-xl font-bold">{unreadNotifications} chưa đọc</div>
+                </div>
+            </div>
+
+            <section id="membership" className="card scroll-mt-6 p-6">
+                <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <h2 className="text-lg font-bold">Gói tập và lịch sử đăng ký</h2>
+                        <p className="mt-1 text-sm text-[var(--muted)]">Gói hiện tại và các lần đăng ký được API trả về.</p>
+                    </div>
+                    {membership && (
+                        <button className="btn btn-primary" onClick={() => void requestRenewal()} disabled={renewing}>
+                            <RefreshCw size={16} /> {renewing ? "Đang tạo yêu cầu..." : "Đăng ký gia hạn"}
+                        </button>
+                    )}
+                </div>
+                {membership ? (
+                    <div className="grid gap-4 md:grid-cols-4">
+                        <div><div className="text-xs text-[var(--muted)]">Gói</div><div className="mt-1 font-semibold">{membership.package?.name ?? "—"}</div></div>
+                        <div><div className="text-xs text-[var(--muted)]">Trạng thái</div><div className="mt-1 font-semibold">{membershipLabel(membership.status)}</div></div>
+                        <div><div className="text-xs text-[var(--muted)]">Ngày bắt đầu</div><div className="mt-1 font-semibold">{formatDate(membership.startDate)}</div></div>
+                        <div><div className="text-xs text-[var(--muted)]">Ngày hết hạn</div><div className="mt-1 font-semibold">{formatDate(membership.endDate)}</div></div>
+                    </div>
+                ) : (
+                    <div className="rounded-xl bg-[var(--surface-subtle)] p-4 text-sm text-[var(--muted)]">
+                        Chưa có gói tập. Vui lòng liên hệ trung tâm để đăng ký gói.
+                    </div>
+                )}
+                <div className="mt-6 border-t border-[var(--border)] pt-5">
+                    <h3 className="font-semibold">Lịch sử gói tập</h3>
+                    {data.memberships.length === 0 ? (
+                        <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-4 text-sm text-[var(--muted)]">Chưa có lịch sử gói tập.</p>
+                    ) : (
+                        <div className="mt-3 space-y-3">
+                            {data.memberships.map((item) => (
+                                <div key={item.id} className="grid gap-2 rounded-xl border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-5">
+                                    <div><div className="text-xs text-[var(--muted)]">Gói tập</div><div className="mt-1 font-semibold">{item.package?.name ?? "—"}</div></div>
+                                    <div><div className="text-xs text-[var(--muted)]">Trạng thái</div><div className="mt-1 font-medium">{membershipLabel(item.status)}</div></div>
+                                    <div><div className="text-xs text-[var(--muted)]">Ngày bắt đầu</div><div className="mt-1 font-medium">{formatDate(item.startDate)}</div></div>
+                                    <div><div className="text-xs text-[var(--muted)]">Ngày hết hạn</div><div className="mt-1 font-medium">{formatDate(item.endDate)}</div></div>
+                                    <div><div className="text-xs text-[var(--muted)]">Giá gói</div><div className="mt-1 font-medium">{formatMoney(item.price)}</div></div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    
+                </div>
+            </section>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+                <section id="profile" className="card scroll-mt-6 p-6">
+                    <div className="mb-4 flex items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-lg font-bold">Thông tin cá nhân</h2>
+                            <p className="mt-1 text-sm text-[var(--muted)]">Bạn có thể tự cập nhật thông tin liên hệ.</p>
+                        </div>
+                        <button className="btn btn-secondary" onClick={() => setEditingProfile(true)}><Pencil size={15} /> Chỉnh sửa</button>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div><div className="text-xs text-[var(--muted)]">Họ và tên</div><div className="mt-1 font-medium">{data.member.fullName}</div></div>
+                        <div><div className="text-xs text-[var(--muted)]">Ngày tham gia</div><div className="mt-1 font-medium">{formatDate(data.member.joinedAt)}</div></div>
+                        <div><div className="text-xs text-[var(--muted)]">Ngày sinh</div><div className="mt-1 font-medium">{formatDate(data.member.dateOfBirth)}</div></div>
+                        <div><div className="flex items-center gap-1 text-xs text-[var(--muted)]"><Phone size={13} /> Số điện thoại</div><div className="mt-1 font-medium">{data.member.phone}</div></div>
+                        <div><div className="flex items-center gap-1 text-xs text-[var(--muted)]"><Mail size={13} /> Email</div><div className="mt-1 font-medium">{data.member.email ?? "—"}</div></div>
+                        <div className="sm:col-span-2"><div className="flex items-center gap-1 text-xs text-[var(--muted)]"><MapPin size={13} /> Địa chỉ</div><div className="mt-1 font-medium">{data.member.address ?? "—"}</div></div>
+                    </div>
+                </section>
+
+                <section id="trainer" className="card scroll-mt-6 p-6">
+                    <h2 className="text-lg font-bold">PT / Trainer</h2>
+                    <p className="mt-1 text-sm text-[var(--muted)]">Danh sách huấn luyện viên đang hoạt động tại trung tâm.</p>
+                    <div className="mt-4 space-y-3">
+                        {data.trainers.length === 0 ? (
+                            <p className="text-sm text-[var(--muted)]">Chưa có PT/Trainer.</p>
+                        ) : data.trainers.slice(0, 5).map((trainer) => (
+                            <div key={trainer.id} className="rounded-xl border border-[var(--border)] p-4">
+                                <div className="font-semibold">{trainer.fullName}</div>
+                                <div className="mt-1 text-sm text-[var(--muted)]">{trainer.specialty ?? "Huấn luyện thể hình"}</div>
+                                <div className="mt-2 grid gap-1 text-sm">
+                                    <div><span className="text-[var(--muted)]">SĐT:</span> {trainer.phone || "—"}</div>
+                                    <div><span className="text-[var(--muted)]">Giới thiệu:</span> {trainer.bio || "Chưa cập nhật"}</div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            </div>
+
+            <section className="card scroll-mt-6 p-6">
+                <h2 className="text-lg font-bold">Thông tin trung tâm</h2>
+                <p className="mt-1 text-sm text-[var(--muted)]">Thông tin liên hệ của trung tâm bạn đang đăng ký.</p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div><div className="text-xs text-[var(--muted)]">Tên trung tâm</div><div className="mt-1 font-semibold">{data.member.branch.name}</div></div>
+                    <div><div className="text-xs text-[var(--muted)]">Số điện thoại</div><div className="mt-1 font-semibold">{data.member.branch.phone || "—"}</div></div>
+                    <div><div className="text-xs text-[var(--muted)]">Email</div><div className="mt-1 font-semibold">{data.member.branch.email || "—"}</div></div>
+                    <div><div className="text-xs text-[var(--muted)]">Địa chỉ</div><div className="mt-1 font-semibold">{data.member.branch.address || "—"}</div></div>
+                </div>
+            </section>
+
+            <section id="notifications" className="card scroll-mt-6 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-6">
+                    <div><h2 className="text-lg font-bold">Thông báo</h2><p className="mt-1 text-sm text-[var(--muted)]">Thông báo phê duyệt tài khoản, gia hạn và hoạt động của trung tâm.</p></div>
+                    {unreadNotifications > 0 && <button className="btn btn-secondary" onClick={() => void markAllNotificationsRead()}>Đánh dấu tất cả đã đọc</button>}
+                </div>
+                <div className="divide-y divide-[var(--border)]">
+                    {data.notifications.length === 0 ? (
+                        <div className="p-6 text-sm text-[var(--muted)]">Chưa có thông báo.</div>
+                    ) : data.notifications.map((item) => (
+                        <div key={item.id} className={`flex items-start justify-between gap-4 p-5 ${item.isRead ? "" : "bg-[#f7f7ff]"}`}>
+                            <div>
+                                <div className="flex items-center gap-2 font-semibold">{!item.isRead && <span className="h-2 w-2 rounded-full bg-[#635bff]" />}{item.title}</div>
+                                <p className="mt-1 text-sm text-[var(--muted)]">{item.message}</p>
+                                <div className="mt-2 text-xs text-[var(--muted)]">{new Date(item.createdAt).toLocaleString("vi-VN")}</div>
+                            </div>
+                            {!item.isRead && <button className="btn btn-secondary shrink-0" onClick={() => void markNotificationRead(item.id)}><Check size={15} /> Đã đọc</button>}
+                        </div>
+                    ))}
+                </div>
+            </section>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+                <section id="checkins" className="card scroll-mt-6 overflow-hidden">
+                    <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử check-in</h2><p className="mt-1 text-sm text-[var(--muted)]">{data.checkIns.length} lượt được API trả về.</p></div>
+                    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Thời gian</th><th className="px-5 py-3">Hình thức</th><th className="px-5 py-3">Trạng thái</th></tr></thead><tbody>
+                        {data.checkIns.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{new Date(item.checkedInAt).toLocaleString("vi-VN")}</td><td className="px-5 py-3">{item.method === "QR_CODE" ? "QR Code" : "Quầy lễ tân"}</td><td className="px-5 py-3"><span className={item.status === "VALID" ? "badge badge-success" : "badge badge-danger"}>{item.status === "VALID" ? "Hợp lệ" : item.status === "REJECTED" ? "Từ chối" : String(item.status ?? "Không rõ")}</span></td></tr>)}
+                        {data.checkIns.length === 0 && <tr><td colSpan={3} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có lịch sử check-in.</td></tr>}
+                    </tbody></table></div>
+                    
+                </section>
+
+                <section id="payments" className="card scroll-mt-6 overflow-hidden">
+                    <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử thanh toán</h2><p className="mt-1 text-sm text-[var(--muted)]">{data.payments.length} giao dịch được API trả về.</p></div>
+                    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th></tr></thead><tbody>
+                        {data.payments.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{formatDate(item.paidAt ?? item.createdAt)}</td><td className="px-5 py-3 font-medium">{formatMoney(item.amount)}</td><td className="px-5 py-3">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</td><td className="px-5 py-3"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span></td></tr>)}
+                        {data.payments.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có giao dịch.</td></tr>}
+                    </tbody></table></div>
+                    
+                </section>
+            </div>
+
+            <section id="ai-workout" className="card scroll-mt-6 p-6">
+                <div className="flex items-center gap-2"><Sparkles size={18} className="text-[#635bff]" /><h2 className="text-lg font-bold">Tạo AI Workout</h2></div>
+                <p className="mt-1 text-sm text-[var(--muted)]">Tạo giáo án cá nhân hóa, lưu vào tài khoản và xem lại ở bên dưới.</p>
+                <form className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4" onSubmit={generateWorkout}>
+                    <label className="text-sm font-semibold">Mục tiêu<select className="field mt-2" value={workoutForm.goal} onChange={(e) => setWorkoutForm({ ...workoutForm, goal: e.target.value })}><option>Tăng cơ</option><option>Giảm mỡ</option><option>Tăng sức mạnh</option><option>Cải thiện thể lực</option></select></label>
+                    <label className="text-sm font-semibold">Trình độ<select className="field mt-2" value={workoutForm.level} onChange={(e) => setWorkoutForm({ ...workoutForm, level: e.target.value })}><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
+                    <label className="text-sm font-semibold">Buổi / tuần<input className="field mt-2" type="number" min={1} max={7} value={workoutForm.sessionsPerWeek} onChange={(e) => setWorkoutForm({ ...workoutForm, sessionsPerWeek: Number(e.target.value) })} /></label>
+                    <label className="text-sm font-semibold">Phút / buổi<input className="field mt-2" type="number" min={20} max={180} value={workoutForm.durationMinutes} onChange={(e) => setWorkoutForm({ ...workoutForm, durationMinutes: Number(e.target.value) })} /></label>
+                    <label className="text-sm font-semibold lg:col-span-2">Thiết bị<input className="field mt-2" value={workoutForm.equipment} onChange={(e) => setWorkoutForm({ ...workoutForm, equipment: e.target.value })} /></label>
+                    <label className="text-sm font-semibold">Hạn chế / đau<textarea className="field mt-2 min-h-24" value={workoutForm.limitations} onChange={(e) => setWorkoutForm({ ...workoutForm, limitations: e.target.value })} placeholder="Ví dụ: đau gối, đau vai..." /></label>
+                    <label className="text-sm font-semibold">Sở thích<textarea className="field mt-2 min-h-24" value={workoutForm.preferences} onChange={(e) => setWorkoutForm({ ...workoutForm, preferences: e.target.value })} placeholder="Ví dụ: thích tập máy..." /></label>
+                    <div className="md:col-span-2 lg:col-span-4"><button className="btn btn-primary" disabled={generatingWorkout}><Sparkles size={16} />{generatingWorkout ? "Đang tạo giáo án..." : "Tạo giáo án"}</button></div>
+                </form>
+            </section>
+
+            <section id="schedule" className="card scroll-mt-6 p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div><h2 className="text-lg font-bold">AI Workout & lịch tập đã lưu</h2><p className="mt-1 text-sm text-[var(--muted)]">Các kế hoạch được lưu trực tiếp trong PostgreSQL.</p></div>
+                    {data.workoutPlans.length > 0 && <button className="btn btn-secondary" onClick={() => window.print()}>In lịch tập</button>}
+                </div>
+                <div className="mt-5 space-y-4">
+                    {data.workoutPlans.length === 0 ? <p className="text-sm text-[var(--muted)]">Chưa có kế hoạch tập luyện.</p> : data.workoutPlans.map((plan) => (
+                        <div key={plan.id} className="rounded-xl border border-[var(--border)] p-5">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div><div className="font-semibold">{plan.goal}</div><div className="mt-1 text-sm text-[var(--muted)]">{plan.sessionsPerWeek} buổi/tuần · {plan.durationMinutes} phút/buổi · {plan.level}</div></div>
+                                <span className="text-xs text-[var(--muted)]">{formatDate(plan.createdAt)}</span>
+                            </div>
+                            <div className="mt-4 grid gap-3 md:grid-cols-2">{plan.days.map((day: any) => <div key={day.id} className="rounded-lg bg-[var(--surface-subtle)] p-4"><div className="font-semibold">{day.dayName}: {day.title}</div><div className="mt-1 text-xs text-[var(--muted)]">{day.focus}</div><ul className="mt-3 space-y-2 text-sm">{day.exercises.map((item: any) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2"><span>{item.exercise?.name} · {item.sets ?? 0} set · {item.reps ? item.reps + " reps" : item.durationMinutes + " phút"} · nghỉ {item.restSeconds ?? 0}s</span><button type="button" className="text-xs font-semibold text-indigo-600 hover:underline" onClick={() => item.exercise && setSelectedExercise({ ...item.exercise, equipment: item.exercise.equipment ?? "", description: item.exercise.description ?? "" })}>Xem hướng dẫn</button></li>)}</ul></div>)}</div>
+                            {plan.notes && <div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{plan.notes}</div>}
+                        </div>
+                    ))}
+                </div>
+            </section>
+
+            <section id="exercises" className="card scroll-mt-6 p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <div><div className="flex items-center gap-2"><Dumbbell size={18} /><h2 className="text-lg font-bold">Exercise Database</h2></div><p className="mt-1 text-sm text-[var(--muted)]">Tra cứu bài tập phù hợp với mục tiêu và trình độ.</p></div>
+                    <input className="field max-w-xs" value={exerciseSearch} onChange={(e) => setExerciseSearch(e.target.value)} placeholder="Tìm bài tập..." />
+                </div>
+                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                    {filteredExercises.map((exercise) => <button type="button" key={exercise.id} onClick={() => setSelectedExercise(exercise)} className="overflow-hidden rounded-xl border border-[var(--border)] p-0 text-left transition hover:border-indigo-300 hover:shadow-sm">
+                        {exercise.media?.find((media: any) => media.type === "IMAGE") ? <img src={exercise.media.find((media: any) => media.type === "IMAGE").url} alt={exercise.name} className="aspect-video w-full object-cover" /> : <div className="grid aspect-video place-items-center bg-[var(--surface-subtle)] text-sm text-[var(--muted)]"><Dumbbell size={24} /></div>}
+                        <div className="p-4"><div className="font-semibold">{exercise.name}</div><div className="mt-1 text-xs text-[var(--muted)]">{exercise.muscle} · {exercise.level}</div><div className="mt-2 text-xs text-[var(--muted)]">{exercise.equipment ?? "Không yêu cầu thiết bị"}</div>{exercise.description && <p className="mt-2 line-clamp-3 text-xs text-[var(--muted)]">{exercise.description}</p>}<span className="mt-3 inline-flex text-xs font-semibold text-indigo-600">Xem hướng dẫn →</span></div>
+                    </button>)}
+                    {filteredExercises.length === 0 && <p className="text-sm text-[var(--muted)]">Không tìm thấy bài tập.</p>}
+                </div>
+            </section>
+
+            {editingProfile && (
+                <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+                    <form className="card w-full max-w-lg p-6" onSubmit={saveProfile}>
+                        <div className="mb-5 flex items-center justify-between">
+                            <h2 className="text-xl font-bold">Chỉnh sửa thông tin cá nhân</h2>
+                            <button type="button" onClick={() => setEditingProfile(false)}><X size={20} /></button>
+                        </div>
+                        <div className="space-y-4">
+                            <label className="block text-sm font-semibold">Họ và tên<input className="field mt-2" name="fullName" defaultValue={data.member.fullName} required /></label>
+                            <label className="block text-sm font-semibold">Số điện thoại<input className="field mt-2" name="phone" defaultValue={data.member.phone} required /></label>
+                            <label className="block text-sm font-semibold">Email<input className="field mt-2" type="email" name="email" defaultValue={data.member.email ?? ""} /></label>
+                            <label className="block text-sm font-semibold">Ngày sinh<input className="field mt-2" type="date" name="dateOfBirth" defaultValue={data.member.dateOfBirth ? data.member.dateOfBirth.slice(0, 10) : ""} /></label>
+                            <label className="block text-sm font-semibold">Địa chỉ<textarea className="field mt-2 min-h-24" name="address" defaultValue={data.member.address ?? ""} /></label>
+                            <div className="flex justify-end gap-2"><button type="button" className="btn btn-secondary" onClick={() => setEditingProfile(false)}>Hủy</button><button className="btn btn-primary" disabled={savingProfile}>{savingProfile ? "Đang lưu..." : "Lưu thay đổi"}</button></div>
+                        </div>
+                    </form>
+                </div>
+            )}
+            {selectedExercise && <ExerciseDetailDialog exercise={selectedExercise} onClose={() => setSelectedExercise(null)} />}
+
+            {renewal && (
+                <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+                    <div className="card w-full max-w-md p-6">
+                        <h2 className="text-xl font-bold">Đăng ký gia hạn</h2>
+                        <p className="mt-2 text-sm text-[var(--muted)]">{renewal.message}</p>
+                        <div className="mt-5 rounded-xl bg-[var(--surface-subtle)] p-4 text-sm"><div className="flex justify-between"><span>Gói</span><strong>{renewal.packageName}</strong></div><div className="mt-2 flex justify-between"><span>Số tiền</span><strong>{formatMoney(renewal.amount)}</strong></div>{renewal.expiresAt && <div className="mt-2 flex justify-between"><span>Hạn thanh toán</span><strong>{new Date(renewal.expiresAt).toLocaleTimeString("vi-VN")}</strong></div>}</div>
+                        {renewal.qrUrl && <img src={renewal.qrUrl} alt="QR thanh toán gia hạn" className="mx-auto mt-5 h-56 w-56 rounded-xl border p-2" />}
+                        {renewal.accountNo && <div className="mt-4 text-center text-sm"><div className="font-semibold">{renewal.bankId} · {renewal.accountNo}</div><div className="mt-1 text-[var(--muted)]">{renewal.accountName}</div><div className="mt-1 text-xs text-[var(--muted)]">Nội dung: {renewal.addInfo}</div></div>}
+                        <button className="btn btn-secondary mt-5 w-full" onClick={() => setRenewal(null)}>Đóng</button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -16,6 +16,29 @@ export function normalizePhone(value: string): string {
   if (digits.startsWith("84")) return `0${digits.slice(2)}`;
   return digits;
 }
+
+export function phoneSearchVariants(value: string): string[] {
+  const normalized = normalizePhone(value);
+  const digits = value.replace(/\D/g, "");
+  const variants = new Set([value.trim(), normalized, digits].filter(Boolean));
+  if (normalized.startsWith("0")) {
+    variants.add(`84${normalized.slice(1)}`);
+    variants.add(`+84${normalized.slice(1)}`);
+  }
+  return [...variants];
+}
+
+export function parseDateOnly(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date;
+}
+
 export function isEmail(value: string): boolean { return EMAIL_REGEX.test(value.trim().toLowerCase()); }
 export function isVietnamPhone(value: string): boolean { return VIETNAM_PHONE_REGEX.test(normalizePhone(value)); }
 

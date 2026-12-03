@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Setting = { id: string; name: string; value: string; group: string };
+type Center = { id: string; code: string; name: string; address: string | null; phone: string | null; email: string | null };
 
 const paymentFields = [
     { name: "PAYMENT_BANK_ID", label: "Ngân hàng", placeholder: "MB", defaultValue: "MB" },
@@ -22,9 +24,12 @@ const paymentFields = [
 
 export default function GeneralSettingsPage() {
     const [settings, setSettings] = useState<Setting[]>([]);
+    const [center, setCenter] = useState<Center | null>(null);
+    const [centerValues, setCenterValues] = useState({ name: "", address: "", phone: "", email: "" });
     const [values, setValues] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
+    const [savingCenter, setSavingCenter] = useState(false);
+    const [savingPayment, setSavingPayment] = useState(false);
     const [message, setMessage] = useState("");
 
     useEffect(() => {
@@ -46,6 +51,17 @@ export default function GeneralSettingsPage() {
                     ]),
                 ),
             );
+            const centerResponse = await fetch("/api/settings/center", { cache: "no-store" });
+            const centerResult = await centerResponse.json();
+            if (!centerResponse.ok) throw new Error(centerResult.message ?? "Không thể tải thông tin trung tâm.");
+            const centerData = centerResult.data as Center;
+            setCenter(centerData);
+            setCenterValues({
+                name: centerData.name ?? "",
+                address: centerData.address ?? "",
+                phone: centerData.phone ?? "",
+                email: centerData.email ?? "",
+            });
         } catch (error) {
             setMessage(error instanceof Error ? error.message : "Không thể tải cài đặt.");
         } finally {
@@ -53,8 +69,28 @@ export default function GeneralSettingsPage() {
         }
     }
 
+    async function saveCenterSettings() {
+        setSavingCenter(true);
+        setMessage("");
+        try {
+            const response = await fetch("/api/settings/center", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(centerValues),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message ?? "Không thể lưu thông tin trung tâm.");
+            setCenter(result.data);
+            setMessage("Đã lưu thông tin trung tâm.");
+        } catch (error) {
+            setMessage(error instanceof Error ? error.message : "Không thể lưu thông tin trung tâm.");
+        } finally {
+            setSavingCenter(false);
+        }
+    }
+
     async function savePaymentSettings() {
-        setSaving(true);
+        setSavingPayment(true);
         setMessage("");
         try {
             for (const field of paymentFields) {
@@ -77,17 +113,49 @@ export default function GeneralSettingsPage() {
         } catch (error) {
             setMessage(error instanceof Error ? error.message : "Không thể lưu cài đặt.");
         } finally {
-            setSaving(false);
+            setSavingPayment(false);
         }
     }
 
     return (
         <div className="space-y-6">
             <div className="card p-6">
-                <h1 className="text-2xl font-bold">Cài đặt chung</h1>
-                <p className="mt-2 text-sm text-[var(--muted)]">
-                    Các thiết lập chung của hệ thống FuiraGym.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl font-bold">Cài đặt chung</h1>
+                        <p className="mt-2 text-sm text-[var(--muted)]">
+                            Các thiết lập chung của hệ thống FuiraGym.
+                        </p>
+                    </div>
+                    <Link href="/settings" className="btn btn-secondary">
+                        ← Quay lại Cài đặt
+                    </Link>
+                </div>
+            </div>
+
+            <div className="card overflow-hidden">
+                <div className="border-b border-[var(--border)] p-6">
+                    <h2 className="text-lg font-semibold">Thông tin trung tâm</h2>
+                    <p className="mt-1 text-sm text-[var(--muted)]">Thông tin này được hiển thị cho hội viên trong khu vực FuiraGym.</p>
+                </div>
+                <div className="grid gap-4 p-6 md:grid-cols-2">
+                    {(["name", "phone", "email", "address"] as const).map((key) => (
+                        <label key={key} className={`text-sm font-medium ${key === "address" ? "md:col-span-2" : ""}`}>
+                            {key === "name" ? "Tên trung tâm" : key === "phone" ? "Số điện thoại" : key === "email" ? "Email" : "Địa chỉ"}
+                            {key === "address" ? (
+                                <textarea value={centerValues[key]} onChange={(e) => setCenterValues((v) => ({ ...v, [key]: e.target.value }))} className="field mt-2 min-h-24 w-full" disabled={loading || savingCenter} />
+                            ) : (
+                                <input value={centerValues[key]} onChange={(e) => setCenterValues((v) => ({ ...v, [key]: e.target.value }))} className="field mt-2" disabled={loading || savingCenter} />
+                            )}
+                        </label>
+                    ))}
+                </div>
+                <div className="flex items-center gap-3 px-6 pb-6">
+                    <button type="button" onClick={saveCenterSettings} disabled={loading || savingCenter || !center} className="btn btn-primary">
+                        {savingCenter ? "Đang lưu..." : "Lưu thông tin trung tâm"}
+                    </button>
+                    {center?.code && <span className="text-xs text-[var(--muted)]">Mã trung tâm: {center.code}</span>}
+                </div>
             </div>
 
             <div className="card overflow-hidden">
@@ -117,7 +185,7 @@ export default function GeneralSettingsPage() {
                                     }))
                                 }
                                 placeholder={field.placeholder}
-                                disabled={loading || saving}
+                                disabled={loading || savingPayment}
                                 className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal"
                             />
                         </label>
@@ -148,10 +216,10 @@ export default function GeneralSettingsPage() {
                     <button
                         type="button"
                         onClick={savePaymentSettings}
-                        disabled={loading || saving}
+                        disabled={loading || savingPayment}
                         className="btn btn-primary"
                     >
-                        {saving ? "Đang lưu..." : "Lưu cấu hình thanh toán"}
+                        {savingPayment ? "Đang lưu..." : "Lưu cấu hình thanh toán"}
                     </button>
                     {message && <span className="text-sm">{message}</span>}
                 </div>

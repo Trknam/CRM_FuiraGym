@@ -1,0 +1,61 @@
+@startuml
+!theme plain
+title Biểu đồ hoạt động Hybrid - Quản lý hội viên và đăng ký gói tập
+
+|Staff|
+start
+:Tiếp nhận khách hàng;
+:Nhập thông tin hội viên;
+
+|Hệ thống|
+:Kiểm tra thông tin;
+
+if (Thông tin hợp lệ?) then (Có)
+    :Lưu thông tin hội viên;
+    :Tạo hồ sơ hội viên;
+else (Không)
+    :Thông báo thông tin không hợp lệ;
+
+    |Staff|
+    :Cập nhật lại thông tin;
+
+    |Hệ thống|
+    :Kiểm tra lại thông tin;
+endif
+
+|Staff|
+:Chọn gói tập;
+:Yêu cầu đăng ký gói;
+
+|Hệ thống|
+:Kiểm tra thông tin gói;
+:Tạo giao dịch;
+
+|Staff|
+:Chọn phương thức thanh toán;
+
+|Hệ thống|
+:Thực hiện xử lý thanh toán;
+
+if (Thanh toán thành công?) then (Có)
+    :Cập nhật trạng thái giao dịch;
+    :Kích hoạt gói tập;
+    :Cập nhật thời hạn gói;
+    :Ghi nhận nhật ký hoạt động;
+
+    |Staff|
+    :Hoàn tất đăng ký;
+
+    |Hệ thống|
+    :Gửi thông báo;
+
+else (Không)
+    :Cập nhật giao dịch chưa hoàn tất;
+    :Thông báo thanh toán chưa hoàn tất;
+
+    |Staff|
+    :Xử lý lại giao dịch;
+endif
+
+stop
+@enduml

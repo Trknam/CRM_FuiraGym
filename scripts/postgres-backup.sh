@@ -11,7 +11,16 @@ while true; do
   until pg_isready >/dev/null 2>&1; do sleep 2; done
   if pg_dump --format=custom --file="$target"; then
     echo "[postgres-backup] backup completed: $target"
-    find "$BACKUP_DIR" -type f -name 'gymcrm_*.dump' -mtime "+$RETENTION" -delete
+    media_target="$BACKUP_DIR/exercise_media_$timestamp.tar.gz"
+    if tar -czf "$media_target" -C /exercise-media .; then
+      echo "[postgres-backup] exercise media backup completed: $media_target"
+    else
+      rm -f "$media_target"
+      echo "[postgres-backup] exercise media backup failed; retrying in 60s" >&2
+      sleep 60
+      continue
+    fi
+    find "$BACKUP_DIR" -type f \( -name 'gymcrm_*.dump' -o -name 'exercise_media_*.tar.gz' \) -mtime "+$RETENTION" -delete
   else
     rm -f "$target"
     echo "[postgres-backup] backup failed; retrying in 60s" >&2

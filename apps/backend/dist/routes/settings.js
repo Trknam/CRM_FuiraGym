@@ -7,8 +7,60 @@ const authorization_1 = require("../auth/authorization");
 const valkey_1 = require("../cache/valkey");
 const keys_1 = require("../cache/keys");
 const branches_1 = require("../api/branches");
+const activity_1 = require("../services/activity");
 const out = (x) => ({ id: x.id, name: x.name, value: x.value, group: x.group });
 exports.settingsRoutes = (0, express_1.Router)();
+exports.settingsRoutes.get("/center", async (req, res) => {
+    try {
+        await (0, authorization_1.requirePermission)(req, "settings.read");
+        const branchId = await (0, branches_1.defaultBranchId)(req);
+        if (!branchId)
+            return res.status(404).json({ message: "Chưa có thông tin trung tâm." });
+        const branch = await prisma_1.prisma.branch.findUnique({
+            where: { id: branchId },
+            select: { id: true, code: true, name: true, address: true, phone: true, email: true },
+        });
+        if (!branch)
+            return res.status(404).json({ message: "Không tìm thấy thông tin trung tâm." });
+        return res.json({ data: branch });
+    }
+    catch (error) {
+        const s = error?.status;
+        if (s)
+            return res.status(s).json({ message: error?.message });
+        return res.status(500).json({ message: "Không thể lấy thông tin trung tâm." });
+    }
+});
+exports.settingsRoutes.patch("/center", async (req, res) => {
+    try {
+        await (0, authorization_1.requirePermission)(req, "settings.update");
+        const branchId = await (0, branches_1.defaultBranchId)(req);
+        if (!branchId)
+            return res.status(404).json({ message: "Chưa có thông tin trung tâm." });
+        const name = String(req.body?.name ?? "").trim();
+        const address = String(req.body?.address ?? "").trim() || null;
+        const phone = String(req.body?.phone ?? "").replace(/\s+/g, "").trim() || null;
+        const email = String(req.body?.email ?? "").trim().toLowerCase() || null;
+        if (!name)
+            return res.status(400).json({ message: "Tên trung tâm là bắt buộc." });
+        if (email && !/^\S+@\S+\.\S+$/.test(email))
+            return res.status(400).json({ message: "Email trung tâm không hợp lệ." });
+        const branch = await prisma_1.prisma.branch.update({
+            where: { id: branchId },
+            data: { name, address, phone, email },
+            select: { id: true, code: true, name: true, address: true, phone: true, email: true },
+        });
+        await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.settings("all"));
+        await (0, activity_1.recordActivity)({ req, action: "đã cập nhật thông tin trung tâm", entity: "center", entityId: branch.id, targetName: branch.name, branchId });
+        return res.json({ data: branch });
+    }
+    catch (error) {
+        const s = error?.status;
+        if (s)
+            return res.status(s).json({ message: error?.message });
+        return res.status(500).json({ message: "Không thể cập nhật thông tin trung tâm." });
+    }
+});
 exports.settingsRoutes.get("/", async (req, res) => {
     try {
         await (0, authorization_1.requirePermission)(req, "settings.read");
@@ -49,6 +101,7 @@ exports.settingsRoutes.post("/", async (req, res) => {
             },
         });
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.settings("all"));
+        await (0, activity_1.recordActivity)({ req, action: "đã tạo cấu hình", entity: "setting", entityId: row.id, targetName: row.name, branchId, details: "Nhóm cấu hình: " + row.group + ". Không ghi giá trị cấu hình vào audit." });
         return res.status(201).json({ data: out(row) });
     }
     catch (error) {
@@ -84,6 +137,7 @@ exports.settingsRoutes.patch("/", async (req, res) => {
             },
         });
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.settings("all"));
+        await (0, activity_1.recordActivity)({ req, action: "đã cập nhật cấu hình", entity: "setting", entityId: row.id, targetName: row.name, branchId: row.branchId, details: "Nhóm cấu hình: " + row.group + ". Không ghi giá trị cấu hình vào audit." });
         return res.json({ data: out(row) });
     }
     catch (error) {
@@ -104,6 +158,7 @@ exports.settingsRoutes.delete("/", async (req, res) => {
             return res.status(404).json({ message: "Không tìm thấy cài đặt." });
         await prisma_1.prisma.gymSetting.delete({ where: { id } });
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.settings("all"));
+        await (0, activity_1.recordActivity)({ req, action: "đã xóa cấu hình", entity: "setting", entityId: existing.id, targetName: existing.name, branchId: existing.branchId, details: "Nhóm cấu hình: " + existing.group + "." });
         return res.json({ message: "Đã xóa cài đặt." });
     }
     catch (error) {

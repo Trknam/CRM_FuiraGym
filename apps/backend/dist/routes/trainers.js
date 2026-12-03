@@ -7,6 +7,7 @@ const authorization_1 = require("../auth/authorization");
 const valkey_1 = require("../cache/valkey");
 const keys_1 = require("../cache/keys");
 const branches_1 = require("../api/branches");
+const activity_1 = require("../services/activity");
 exports.trainersRoutes = (0, express_1.Router)();
 function mapTrainer(trainer) {
     return {
@@ -67,6 +68,7 @@ exports.trainersRoutes.post("/", async (req, res) => {
             return res.status(409).json({ message: "Email hoặc số điện thoại PT đã tồn tại." });
         const trainer = await prisma_1.prisma.trainer.create({ data: { branchId, fullName: name, email, phone, specialty, bio, hourlyRate: hourlyRate === null ? undefined : hourlyRate } });
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.trainers("all"));
+        await (0, activity_1.recordActivity)({ req, action: "đã tạo PT / Trainer", entity: "trainer", entityId: trainer.id, targetName: trainer.fullName, branchId });
         return res.status(201).json({ data: mapTrainer(trainer) });
     }
     catch (error) {
@@ -108,6 +110,7 @@ exports.trainersRoutes.patch("/", async (req, res) => {
             return res.status(409).json({ message: "Email hoặc số điện thoại PT đã được sử dụng." });
         const updated = await prisma_1.prisma.trainer.update({ where: { id }, data: { fullName: name, email, phone, specialty, bio, hourlyRate, isActive } });
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.trainers("all"));
+        await (0, activity_1.recordActivity)({ req, action: "đã cập nhật PT / Trainer", entity: "trainer", entityId: updated.id, targetName: updated.fullName, branchId });
         return res.json({ data: mapTrainer(updated) });
     }
     catch (error) {
@@ -130,6 +133,7 @@ exports.trainersRoutes.delete("/", async (req, res) => {
             return res.status(404).json({ message: "Không tìm thấy PT." });
         await prisma_1.prisma.trainer.update({ where: { id }, data: { isActive: false } });
         await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.trainers("all"));
+        await (0, activity_1.recordActivity)({ req, action: "đã chuyển PT sang trạng thái Tạm nghỉ", entity: "trainer", entityId: existing.id, targetName: existing.fullName, branchId });
         return res.json({ message: "Đã chuyển PT sang trạng thái Tạm nghỉ." });
     }
     catch (error) {

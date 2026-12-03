@@ -8,7 +8,7 @@ const valkey_1 = require("../cache/valkey");
 const keys_1 = require("../cache/keys");
 exports.dashboardRoutes = (0, express_1.Router)();
 exports.dashboardRoutes.get("/", async (req, res) => { try {
-    await (0, authorization_1.requireUser)(req);
+    await (0, authorization_1.requireRole)(req, "SUPER_ADMIN", "STAFF", "BRANCH_MANAGER");
     const ids = await (0, authorization_1.getAccessibleBranchIds)(req), key = keys_1.cacheKeys.dashboard(ids === null ? "all" : ids.sort().join(",") || "none"), cached = await (0, valkey_1.cacheGet)(key);
     if (cached)
         return res.json({ data: cached, cached: true });

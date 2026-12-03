@@ -4,31 +4,13 @@ exports.workoutVectorConfig = void 0;
 exports.rankExercisesByVector = rankExercisesByVector;
 exports.buildWorkoutSemanticQuery = buildWorkoutSemanticQuery;
 const node_crypto_1 = require("node:crypto");
-const ollama_1 = require("ollama");
 const prisma_1 = require("../db/prisma");
-// Planner dùng Ollama Cloud; embedding chạy cục bộ bằng EmbeddingGemma nhỏ.
-// Vector database vẫn nằm trong PostgreSQL thông qua pgvector.
-const EMBEDDING_HOST = (process.env.WORKOUT_EMBEDDING_HOST ?? "http://workout-embeddings:11434").replace(/\/$/, "");
+const EMBEDDING_HOST = (process.env.WORKOUT_EMBEDDING_HOST ?? "http://host.docker.internal:11434").replace(/\/$/, "");
 const EMBEDDING_MODEL = process.env.WORKOUT_EMBEDDING_MODEL ?? "embeddinggemma:300m-qat-q4_0";
-const EMBEDDING_DIMENSIONS = Number(process.env.WORKOUT_EMBEDDING_DIMENSIONS ?? 768);
-const ollamaEmbedding = new ollama_1.Ollama({ host: EMBEDDING_HOST });
-const EMBEDDING_TIMEOUT_MS = Number(process.env.WORKOUT_EMBEDDING_TIMEOUT_MS ?? 2500);
-let vectorIndexReady = false;
-async function embedWithTimeout(input) {
-    let timer;
-    try {
-        return await Promise.race([
-            ollamaEmbedding.embed({ model: EMBEDDING_MODEL, input }),
-            new Promise((_, reject) => {
-                timer = setTimeout(() => reject(new Error("VECTOR_TIMEOUT")), EMBEDDING_TIMEOUT_MS);
-            }),
-        ]);
-    }
-    finally {
-        if (timer)
-            clearTimeout(timer);
-    }
-}
+const EMBEDDING_DIMENSIONS = 768;
+const configuredTimeout = Number(process.env.WORKOUT_EMBEDDING_TIMEOUT_MS ?? 15000);
+const EMBEDDING_TIMEOUT_MS = Number.isFinite(configuredTimeout) ? Math.max(1000, configuredTimeout) : 15000;
+let vectorStoreReady;
 function contentFor(exercise) {
     return [
         `Tên bài tập: ${exercise.name}`,
@@ -38,7 +20,7 @@ function contentFor(exercise) {
         `Mô tả: ${exercise.description ?? ""}`,
     ].join("\n");
 }
-function hashContent(value) {
+function contentHash(value) {
     return (0, node_crypto_1.createHash)("sha256").update(value).digest("hex");
 }
 function vectorLiteral(vector) {
@@ -47,40 +29,80 @@ function vectorLiteral(vector) {
     }
     return `[${vector.join(",")}]`;
 }
-async function ensureVectorIndex() {
-    if (vectorIndexReady)
-        return;
-    await prisma_1.prisma.$executeRawUnsafe(`
-    CREATE INDEX IF NOT EXISTS "ExerciseEmbedding_embedding_hnsw_idx"
-    ON "ExerciseEmbedding" USING hnsw ("embedding" vector_cosine_ops)
-  `);
-    vectorIndexReady = true;
+async function embed(input) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), EMBEDDING_TIMEOUT_MS);
+    try {
+        const response = await fetch(`${EMBEDDING_HOST}/api/embed`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ model: EMBEDDING_MODEL, input }),
+            signal: controller.signal,
+        });
+        if (!response.ok)
+            throw new Error(`EMBEDDING_HTTP_${response.status}`);
+        const payload = await response.json();
+        if (!Array.isArray(payload.embeddings))
+            throw new Error("VECTOR_INVALID_RESPONSE");
+        return payload.embeddings;
+    }
+    catch (error) {
+        if (error instanceof Error && error.name === "AbortError")
+            throw new Error("VECTOR_TIMEOUT");
+        throw error;
+    }
+    finally {
+        clearTimeout(timeout);
+    }
 }
-async function getStoredHashes() {
-    return prisma_1.prisma.$queryRaw `
-    SELECT "exerciseId", "contentHash"
-    FROM "ExerciseEmbedding"
-    WHERE "model" = ${EMBEDDING_MODEL}
-  `;
+async function ensureVectorStore() {
+    if (!vectorStoreReady) {
+        vectorStoreReady = (async () => {
+            await prisma_1.prisma.$executeRawUnsafe(`CREATE EXTENSION IF NOT EXISTS vector`);
+            // Bảng riêng 768 chiều tránh ép kiểu hoặc làm mất các embedding 1024 chiều cũ.
+            await prisma_1.prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS "ExerciseEmbeddingVector" (
+          "id" text PRIMARY KEY,
+          "exerciseId" text NOT NULL UNIQUE REFERENCES "Exercise"("id") ON DELETE CASCADE,
+          "model" text NOT NULL,
+          "contentHash" text NOT NULL,
+          "embedding" vector(768) NOT NULL,
+          "createdAt" timestamptz NOT NULL DEFAULT NOW(),
+          "updatedAt" timestamptz NOT NULL DEFAULT NOW()
+        )
+      `);
+            await prisma_1.prisma.$executeRawUnsafe(`
+        CREATE INDEX IF NOT EXISTS "ExerciseEmbeddingVector_embedding_hnsw_idx"
+        ON "ExerciseEmbeddingVector" USING hnsw ("embedding" vector_cosine_ops)
+      `);
+        })().catch((error) => {
+            vectorStoreReady = undefined;
+            throw error;
+        });
+    }
+    await vectorStoreReady;
 }
 async function upsertEmbeddings(exercises) {
-    if (!exercises.length)
-        return;
-    const stored = new Map((await getStoredHashes()).map((row) => [row.exerciseId, row.contentHash]));
-    const missing = exercises.filter((exercise) => stored.get(exercise.id) !== hashContent(contentFor(exercise)));
-    for (let start = 0; start < missing.length; start += 24) {
-        const batch = missing.slice(start, start + 24);
-        const response = await embedWithTimeout(batch.map(contentFor));
-        if (!Array.isArray(response.embeddings) || response.embeddings.length !== batch.length) {
+    const stored = await prisma_1.prisma.$queryRaw `
+    SELECT "exerciseId", "contentHash"
+    FROM "ExerciseEmbeddingVector"
+    WHERE "model" = ${EMBEDDING_MODEL}
+  `;
+    const hashes = new Map(stored.map((row) => [row.exerciseId, row.contentHash]));
+    const missing = exercises.filter((exercise) => hashes.get(exercise.id) !== contentHash(contentFor(exercise)));
+    for (let offset = 0; offset < missing.length; offset += 48) {
+        const batch = missing.slice(offset, offset + 48);
+        const vectors = await embed(batch.map(contentFor));
+        if (vectors.length !== batch.length)
             throw new Error("VECTOR_INVALID_RESPONSE");
-        }
         for (let index = 0; index < batch.length; index += 1) {
             const exercise = batch[index];
-            const embedding = vectorLiteral(response.embeddings[index]);
-            const hash = hashContent(contentFor(exercise));
+            const vector = vectorLiteral(vectors[index]);
             await prisma_1.prisma.$executeRaw `
-        INSERT INTO "ExerciseEmbedding" ("id", "exerciseId", "model", "contentHash", "embedding", "createdAt", "updatedAt")
-        VALUES (${(0, node_crypto_1.randomUUID)()}, ${exercise.id}, ${EMBEDDING_MODEL}, ${hash}, ${embedding}::vector, NOW(), NOW())
+        INSERT INTO "ExerciseEmbeddingVector"
+          ("id", "exerciseId", "model", "contentHash", "embedding", "createdAt", "updatedAt")
+        VALUES
+          (${(0, node_crypto_1.randomUUID)()}, ${exercise.id}, ${EMBEDDING_MODEL}, ${contentHash(contentFor(exercise))}, ${vector}::vector, NOW(), NOW())
         ON CONFLICT ("exerciseId") DO UPDATE SET
           "model" = EXCLUDED."model",
           "contentHash" = EXCLUDED."contentHash",
@@ -90,32 +112,32 @@ async function upsertEmbeddings(exercises) {
         }
     }
 }
-async function rankExercisesByVector(exercises, query, limit = 24) {
+async function rankExercisesByVector(exercises, query, limit = 32) {
     if (!exercises.length || !query.trim())
         return [];
-    await ensureVectorIndex();
+    await ensureVectorStore();
     await upsertEmbeddings(exercises);
-    const response = await embedWithTimeout(query);
-    const queryVector = vectorLiteral(response.embeddings?.[0] ?? []);
+    const [queryEmbedding] = await embed(query);
+    const vector = vectorLiteral(queryEmbedding ?? []);
     const ids = exercises.map((exercise) => exercise.id);
-    return prisma_1.prisma.$queryRawUnsafe(`
-      SELECT "exerciseId" AS id,
-             1 - ("embedding" <=> $1::vector) AS similarity
-      FROM "ExerciseEmbedding"
-      WHERE "model" = $2
-        AND "exerciseId" = ANY($3::text[])
-      ORDER BY "embedding" <=> $1::vector
-      LIMIT $4
-    `, queryVector, EMBEDDING_MODEL, ids, limit);
+    return prisma_1.prisma.$queryRaw `
+    SELECT "exerciseId" AS id,
+           (1 - ("embedding" <=> ${vector}::vector))::float8 AS similarity
+    FROM "ExerciseEmbeddingVector"
+    WHERE "model" = ${EMBEDDING_MODEL}
+      AND "exerciseId" = ANY(${ids}::text[])
+    ORDER BY "embedding" <=> ${vector}::vector
+    LIMIT ${Math.max(1, Math.min(100, Math.floor(limit)))}
+  `;
 }
 function buildWorkoutSemanticQuery(input) {
     return [
-        `Mục tiêu: ${input.goal}`,
+        `Mục tiêu tập luyện: ${input.goal}`,
         `Trình độ: ${input.level}`,
-        `Thiết bị: ${input.equipment}`,
+        `Thiết bị có sẵn: ${input.equipment}`,
         `Sở thích: ${input.preferences || "Không có"}`,
-        `Hạn chế cần tránh: ${input.limitations || "Không có"}`,
-        "Tìm các bài tập gym phù hợp nhất với nhu cầu này.",
+        `Hạn chế cần tránh (các bài rủi ro đã bị lọc trước khi tìm kiếm): ${input.limitations || "Không có"}`,
+        "Tìm bài tập phù hợp nhất về ngữ nghĩa với mục tiêu và bối cảnh trên.",
     ].join("\n");
 }
 exports.workoutVectorConfig = {

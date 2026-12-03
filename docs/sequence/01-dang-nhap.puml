@@ -1,0 +1,52 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Admin" as Admin
+boundary "Giao diện quản lý tài khoản" as AccountUI
+control "AccountController" as AccountCtrl
+entity "Tài khoản" as Account
+entity "Nhân viên" as StaffEntity
+database "Cơ sở dữ liệu" as DB
+
+Admin -> AccountUI: Mở quản lý tài khoản
+AccountUI -> AccountCtrl: Yêu cầu danh sách tài khoản
+AccountCtrl -> DB: Truy vấn tài khoản
+DB --> AccountCtrl: Danh sách tài khoản
+AccountCtrl --> AccountUI: Trả danh sách
+AccountUI --> Admin: Hiển thị danh sách
+
+Admin -> AccountUI: Chọn tài khoản cần xử lý
+
+alt Duyệt tài khoản
+    Admin -> AccountUI: Chọn Duyệt tài khoản
+    AccountUI -> AccountCtrl: Gửi yêu cầu duyệt
+    AccountCtrl -> Account: Cập nhật trạng thái
+    Account -> DB: Lưu trạng thái tài khoản
+    DB --> Account: Cập nhật thành công
+    Account --> AccountCtrl: Kết quả
+    AccountCtrl --> AccountUI: Duyệt thành công
+    AccountUI --> Admin: Hiển thị kết quả
+
+else Phân quyền
+    Admin -> AccountUI: Chọn Phân quyền
+    AccountUI -> AccountCtrl: Gửi quyền mới
+    AccountCtrl -> Account: Cập nhật vai trò / quyền
+    Account -> DB: Lưu quyền
+    DB --> Account: Cập nhật thành công
+    Account --> AccountCtrl: Kết quả
+    AccountCtrl --> AccountUI: Phân quyền thành công
+    AccountUI --> Admin: Hiển thị kết quả
+
+else Khóa / mở khóa
+    Admin -> AccountUI: Chọn Khóa / mở khóa
+    AccountUI -> AccountCtrl: Gửi yêu cầu thay đổi trạng thái
+    AccountCtrl -> Account: Cập nhật trạng thái
+    Account -> DB: Lưu trạng thái
+    DB --> Account: Cập nhật thành công
+    Account --> AccountCtrl: Kết quả
+    AccountCtrl --> AccountUI: Cập nhật thành công
+    AccountUI --> Admin: Hiển thị kết quả
+end
+
+@enduml

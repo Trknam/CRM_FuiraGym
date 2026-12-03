@@ -1,0 +1,44 @@
+@startuml
+!theme plain
+title Sequence - Dashboard, báo cáo và tra cứu Audit
+autonumber
+
+actor "Quản trị viên / Nhân viên" as Actor
+boundary "Dashboard / Reports" as FE
+control "Dashboard Controller" as Dash
+control "Reports Controller" as Report
+control "Audit Controller" as Audit
+database "PostgreSQL" as DB
+collections "Valkey Cache" as Cache
+
+Actor -> FE : Mở Dashboard
+FE -> Dash : GET /api/dashboard
+Dash -> Cache : Kiểm tra cache
+alt Có cache
+    Cache --> Dash : Metrics
+else Cache miss
+    Dash -> DB : Tổng hợp member / revenue / check-in / CRM
+    DB --> Dash : Metrics
+    Dash -> Cache : Lưu metrics TTL
+end
+Dash --> FE : Dashboard data
+FE --> Actor : Hiển thị KPI
+
+Actor -> FE : Mở Báo cáo
+FE -> Report : GET /api/reports
+Report -> Cache : Kiểm tra cache
+alt Cache miss
+    Report -> DB : Tổng hợp doanh thu + hội viên + check-in + CRM
+    DB --> Report : Report rows
+    Report -> Cache : Lưu báo cáo TTL
+end
+Report --> FE : Report data
+FE --> Actor : Hiển thị báo cáo
+
+Actor -> FE : Mở Lịch sử hoạt động
+FE -> Audit : GET /api/audit
+Audit -> DB : Truy vấn AuditLog theo phạm vi
+DB --> Audit : Audit entries
+Audit --> FE : Audit data
+FE --> Actor : Hiển thị người thực hiện + hành động + đối tượng
+@enduml

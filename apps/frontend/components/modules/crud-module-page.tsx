@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
     Check,
     CheckSquare,
@@ -47,6 +48,9 @@ type Props = {
     columns: string[];
     columnLabels?: Record<string, string>;
     readOnly?: boolean;
+    canCreate?: boolean;
+    canUpdate?: boolean;
+    canDelete?: boolean;
     removeActionLabel?: string;
     removeConfirmMessage?: string;
     removeIcon?: "pause" | "user-off" | "trash";
@@ -89,7 +93,7 @@ const statusTone = (value: string) => {
         v.includes("đang xử lý")
     )
         return "badge badge-warning";
-    if (v.includes("hết") || v.includes("hủy") || v.includes("không") || v.includes("tạm nghỉ"))
+    if (v.includes("hết") || v.includes("hủy") || v.includes("không") || v.includes("tạm nghỉ") || v.includes("bị khóa") || v.includes("đã khóa") || v.includes("blocked") || v.includes("locked") || v.includes("suspended") || v.includes("disabled"))
         return "badge badge-danger";
     return "badge badge-neutral";
 };
@@ -129,6 +133,9 @@ export function CrudModulePage({
     columns,
     columnLabels = {},
     readOnly = false,
+    canCreate = !readOnly,
+    canUpdate = !readOnly,
+    canDelete = !readOnly,
     removeActionLabel = "Xóa",
     removeConfirmMessage = "Bạn có chắc muốn xóa bản ghi này?",
     removeIcon = "pause",
@@ -148,6 +155,7 @@ export function CrudModulePage({
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const [loadError, setLoadError] = useState("");
     const [fieldOptions, setFieldOptions] = useState<
         Record<string, { value: string; label: string; description?: string }[]>
     >({});
@@ -161,10 +169,12 @@ export function CrudModulePage({
     async function loadItems() {
         setLoading(true);
         setError("");
+        setLoadError("");
         try {
             const response = await fetch(apiPath, { cache: "no-store" });
             const result = await response.json();
             if (!response.ok) throw new Error(result.message || "Không thể tải dữ liệu.");
+            if (!Array.isArray(result.data)) throw new Error("Máy chủ trả về danh sách không hợp lệ.");
             let data = result.data as CrudItem[];
 
             if (data.length === 0 && seed.length > 0 && moduleKey === "legacy") {
@@ -178,7 +188,7 @@ export function CrudModulePage({
 
             setItems(data);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Không thể tải dữ liệu.");
+            setLoadError(err instanceof Error ? err.message : "Không thể tải dữ liệu.");
         } finally {
             setLoading(false);
         }
@@ -431,19 +441,21 @@ export function CrudModulePage({
             <PageTitle
                 title={title}
                 description={description}
-                action={
+                action={canCreate && !readOnly ? (
                     <button className="btn btn-primary" onClick={openCreate}>
                         <Plus size={17} />
                         {action}
                     </button>
-                }
+                ) : undefined}
             />
             <div className="px-5 pb-8 md:px-8">
-                {error && (
-                    <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                        {error}
+                {loadError && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <span>Không thể tải danh sách: {loadError}</span>
+                        <button type="button" className="font-semibold underline" onClick={() => void loadItems()}>Thử tải lại</button>
                     </div>
                 )}
+                {error && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
                 <section className="card overflow-hidden">
                     <div className="flex flex-col gap-3 border-b border-[var(--border)] p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex flex-1 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 sm:max-w-md">
@@ -461,7 +473,7 @@ export function CrudModulePage({
                                     Đã chọn {selectedIds.length}
                                 </span>
                             )}
-                            {!readOnly && (
+                            {canDelete && !readOnly && (
                                 <div className="relative">
                                     <button
                                         type="button"
@@ -539,6 +551,8 @@ export function CrudModulePage({
                             <div className="p-12 text-center text-sm text-[var(--muted)]">
                                 Đang tải dữ liệu...
                             </div>
+                        ) : loadError ? (
+                            <div className="p-12 text-center text-sm text-red-700">Không thể hiển thị danh sách do lỗi tải dữ liệu. Hãy thử tải lại ở thông báo phía trên.</div>
                         ) : (
                             <table className="w-full min-w-[760px] text-left text-sm">
                                 <thead className="bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
@@ -565,7 +579,7 @@ export function CrudModulePage({
                                                     key}
                                             </th>
                                         ))}
-                                        {!readOnly && (
+                                        {(!readOnly || moduleKey === "members") && (
                                             <th className="px-5 py-3 text-right">Thao tác</th>
                                         )}
                                     </tr>
@@ -607,10 +621,18 @@ export function CrudModulePage({
                                                     </td>
                                                 );
                                             })}
-                                            {!readOnly && (
+                                            {(!readOnly || moduleKey === "members") && (
                                                 <td className="px-5 py-3">
                                                     <div className="flex justify-end gap-1">
-                                                        {rowAction &&
+                                                        {moduleKey === "members" && (
+                                                            <Link
+                                                                href={`/members/${encodeURIComponent(item.id)}`}
+                                                                className="btn btn-secondary whitespace-nowrap !px-3 !py-2 text-xs"
+                                                            >
+                                                                Xem hồ sơ
+                                                            </Link>
+                                                        )}
+                                                        {!readOnly && rowAction &&
                                                             item.status === "Chờ thanh toán" && (
                                                                 <button
                                                                     aria-label={rowAction.label}
@@ -624,26 +646,33 @@ export function CrudModulePage({
                                                                     )}
                                                                 </button>
                                                             )}
-                                                        <button
-                                                            aria-label="Sửa"
-                                                            className="btn btn-secondary !p-2"
-                                                            onClick={() => openEdit(item)}
-                                                        >
-                                                            <Pencil size={15} />
-                                                        </button>
-                                                        <button
-                                                            aria-label={removeActionLabel}
-                                                            className="btn btn-danger !p-2"
-                                                            onClick={() => remove(item.id)}
-                                                        >
-                                                            {removeIcon === "trash" ? (
-                                                                <Trash2 size={15} />
-                                                            ) : removeIcon === "user-off" ? (
-                                                                <UserRoundX size={15} />
-                                                            ) : (
-                                                                <CirclePause size={15} />
-                                                            )}
-                                                        </button>
+                                                        {canUpdate && !readOnly && (moduleKey !== "payments" ||
+                                                            (item.status === "Chờ thanh toán" &&
+                                                                !String(item.note ?? "").startsWith("RENEWAL:"))) && (
+                                                            <button
+                                                                aria-label="Sửa"
+                                                                className="btn btn-secondary !p-2"
+                                                                onClick={() => openEdit(item)}
+                                                            >
+                                                                <Pencil size={15} />
+                                                            </button>
+                                                        )}
+                                                        {canDelete && !readOnly && (moduleKey !== "payments" ||
+                                                            item.status !== "Đã thanh toán") && (
+                                                            <button
+                                                                aria-label={removeActionLabel}
+                                                                className="btn btn-danger !p-2"
+                                                                onClick={() => remove(item.id)}
+                                                            >
+                                                                {removeIcon === "trash" ? (
+                                                                    <Trash2 size={15} />
+                                                                ) : removeIcon === "user-off" ? (
+                                                                    <UserRoundX size={15} />
+                                                                ) : (
+                                                                    <CirclePause size={15} />
+                                                                )}
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </td>
                                             )}
@@ -652,7 +681,7 @@ export function CrudModulePage({
                                 </tbody>
                             </table>
                         )}
-                        {!loading && filtered.length === 0 && (
+                        {!loading && !loadError && filtered.length === 0 && (
                             <div className="p-12 text-center text-sm text-[var(--muted)]">
                                 Không có dữ liệu.
                             </div>

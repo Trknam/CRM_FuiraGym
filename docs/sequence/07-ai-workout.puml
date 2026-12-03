@@ -1,0 +1,63 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Hội viên" as Member
+boundary "Giao diện AI Workout" as AIUI
+control "AIWorkoutController" as AICtrl
+control "AI Engine" as AI
+entity "Bài tập" as Exercise
+entity "Kế hoạch tập luyện" as Plan
+database "Cơ sở dữ liệu" as DB
+
+Member -> AIUI: Mở AI Workout
+Member -> AIUI: Nhập mục tiêu và nhu cầu tập luyện
+Member -> AIUI: Nhập thông tin liên quan
+
+AIUI -> AICtrl: Gửi dữ liệu đầu vào
+AICtrl -> AICtrl: Kiểm tra dữ liệu
+
+alt Dữ liệu hợp lệ
+
+    AICtrl -> Exercise: Yêu cầu danh sách bài tập phù hợp
+    Exercise -> DB: Truy vấn bài tập
+    DB --> Exercise: Danh sách bài tập
+    Exercise --> AICtrl: Danh sách bài tập
+
+    AICtrl -> AI: Gửi nhu cầu + dữ liệu bài tập
+    AI -> AI: Phân tích nhu cầu
+    AI -> AI: Đề xuất bài tập
+    AI -> AI: Xây dựng kế hoạch tập luyện
+    AI --> AICtrl: Kế hoạch đề xuất
+
+    AICtrl --> AIUI: Trả kết quả
+    AIUI --> Member: Hiển thị kế hoạch
+
+    opt Hội viên lưu kế hoạch
+        Member -> AIUI: Chọn Lưu kế hoạch
+        AIUI -> AICtrl: Gửi yêu cầu lưu
+        AICtrl -> Plan: Tạo kế hoạch
+        Plan -> DB: Lưu kế hoạch
+        DB --> Plan: Lưu thành công
+        Plan --> AICtrl: Kết quả
+        AICtrl --> AIUI: Lưu thành công
+        AIUI --> Member: Hiển thị thông báo
+    end
+
+    opt Hội viên in lịch tập
+        Member -> AIUI: Chọn In lịch tập
+        AIUI -> AICtrl: Yêu cầu xuất lịch
+        AICtrl -> Plan: Lấy kế hoạch
+        Plan -> DB: Truy vấn kế hoạch
+        DB --> Plan: Dữ liệu kế hoạch
+        Plan --> AICtrl: Kế hoạch
+        AICtrl --> AIUI: Dữ liệu lịch tập
+        AIUI --> Member: Xuất / in lịch tập
+    end
+
+else Dữ liệu không hợp lệ
+    AICtrl --> AIUI: Thông báo dữ liệu chưa đầy đủ
+    AIUI --> Member: Yêu cầu nhập lại
+end
+
+@enduml

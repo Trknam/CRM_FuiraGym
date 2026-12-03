@@ -8,6 +8,9 @@ exports.verifyRenewalToken = verifyRenewalToken;
 const node_crypto_1 = __importDefault(require("node:crypto"));
 const env_1 = require("../config/env");
 function sign(value) {
+    if (env_1.env.renewalSecret.length < 32) {
+        throw new Error("RENEWAL_SECRET phải được cấu hình và có ít nhất 32 ký tự.");
+    }
     return node_crypto_1.default.createHmac("sha256", env_1.env.renewalSecret).update(value).digest("hex");
 }
 function createRenewalToken(membershipId, endDate) {

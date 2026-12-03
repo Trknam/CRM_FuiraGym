@@ -1,0 +1,43 @@
+@startuml
+!theme plain
+title Biểu đồ hoạt động Hybrid - Quản lý Lead và chăm sóc khách hàng
+
+|Staff|
+start
+:Tiếp nhận thông tin khách hàng;
+:Tạo Lead;
+:Nhập thông tin nhu cầu;
+
+|Hệ thống|
+:Kiểm tra thông tin;
+:Lưu Lead;
+:Cập nhật trạng thái Lead;
+
+|Staff|
+:Tư vấn khách hàng;
+:Ghi nhận lịch sử chăm sóc;
+:Cập nhật kết quả chăm sóc;
+
+if (Khách hàng đăng ký?) then (Có)
+
+    |Hệ thống|
+    :Cập nhật trạng thái Lead;
+    :Chuyển sang quy trình hội viên;
+
+    |Staff|
+    :Tạo hội viên;
+    :Đăng ký gói tập;
+
+else (Không)
+
+    |Staff|
+    :Tiếp tục chăm sóc Lead;
+
+    |Hệ thống|
+    :Lưu lịch sử chăm sóc;
+    :Cập nhật trạng thái Lead;
+
+endif
+
+stop
+@enduml

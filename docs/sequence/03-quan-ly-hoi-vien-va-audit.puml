@@ -1,0 +1,79 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Staff" as Staff
+boundary "Giao diện quản lý hội viên" as MemberUI
+control "MemberController" as MemberCtrl
+control "MembershipController" as MembershipCtrl
+control "TransactionController" as TransactionCtrl
+entity "Hội viên" as Member
+entity "Gói tập" as Package
+entity "Giao dịch" as Transaction
+database "Cơ sở dữ liệu" as DB
+
+Staff -> MemberUI: Nhập thông tin hội viên
+MemberUI -> MemberCtrl: Gửi thông tin hội viên
+
+MemberCtrl -> DB: Kiểm tra thông tin hội viên
+DB --> MemberCtrl: Kết quả kiểm tra
+
+alt Thông tin hợp lệ
+    MemberCtrl -> Member: Tạo hồ sơ hội viên
+    Member -> DB: Lưu hội viên
+    DB --> Member: Lưu thành công
+    Member --> MemberCtrl: Kết quả tạo
+    MemberCtrl --> MemberUI: Tạo hội viên thành công
+    MemberUI --> Staff: Hiển thị hồ sơ
+
+else Thông tin không hợp lệ
+    MemberCtrl --> MemberUI: Dữ liệu không hợp lệ
+    MemberUI --> Staff: Hiển thị lỗi
+end
+
+Staff -> MemberUI: Chọn gói tập
+MemberUI -> MembershipCtrl: Yêu cầu danh sách gói
+MembershipCtrl -> DB: Truy vấn gói tập
+DB --> MembershipCtrl: Danh sách gói
+MembershipCtrl --> MemberUI: Trả danh sách gói
+MemberUI --> Staff: Hiển thị gói tập
+
+Staff -> MemberUI: Chọn gói cần đăng ký
+MemberUI -> TransactionCtrl: Tạo giao dịch
+TransactionCtrl -> Package: Kiểm tra thông tin gói
+Package -> DB: Truy vấn gói
+DB --> Package: Thông tin gói
+Package --> TransactionCtrl: Thông tin gói
+
+TransactionCtrl -> Transaction: Tạo giao dịch
+Transaction -> DB: Lưu giao dịch
+DB --> Transaction: Giao dịch được tạo
+
+Transaction --> TransactionCtrl: Thông tin giao dịch
+TransactionCtrl --> MemberUI: Hiển thị thông tin thanh toán
+MemberUI --> Staff: Hiển thị giao dịch
+
+Staff -> MemberUI: Xác nhận thanh toán
+MemberUI -> TransactionCtrl: Gửi kết quả thanh toán
+
+alt Thanh toán thành công
+    TransactionCtrl -> Transaction: Cập nhật trạng thái
+    Transaction -> DB: Lưu trạng thái giao dịch
+
+    TransactionCtrl -> MembershipCtrl: Kích hoạt gói tập
+    MembershipCtrl -> Member: Cập nhật gói tập
+    Member -> DB: Lưu thông tin gói
+    DB --> Member: Cập nhật thành công
+
+    MembershipCtrl --> TransactionCtrl: Kích hoạt thành công
+    TransactionCtrl --> MemberUI: Đăng ký thành công
+    MemberUI --> Staff: Hiển thị kết quả
+
+else Thanh toán chưa hoàn tất
+    TransactionCtrl -> Transaction: Cập nhật trạng thái chưa hoàn tất
+    Transaction -> DB: Lưu trạng thái
+    TransactionCtrl --> MemberUI: Thanh toán chưa hoàn tất
+    MemberUI --> Staff: Hiển thị thông báo
+end
+
+@enduml

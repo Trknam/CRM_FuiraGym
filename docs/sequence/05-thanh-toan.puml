@@ -1,0 +1,59 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Staff" as Staff
+boundary "Giao diện thanh toán" as PaymentUI
+control "PaymentController" as PaymentCtrl
+entity "Giao dịch" as Transaction
+entity "Hội viên" as Member
+database "Cơ sở dữ liệu" as DB
+
+Staff -> PaymentUI: Chọn giao dịch
+PaymentUI -> PaymentCtrl: Yêu cầu thông tin giao dịch
+PaymentCtrl -> Transaction: Truy vấn giao dịch
+Transaction -> DB: Lấy thông tin giao dịch
+DB --> Transaction: Thông tin giao dịch
+Transaction --> PaymentCtrl: Giao dịch
+PaymentCtrl --> PaymentUI: Hiển thị giao dịch
+PaymentUI --> Staff: Hiển thị thông tin thanh toán
+
+Staff -> PaymentUI: Chọn phương thức thanh toán
+
+alt Tiền mặt
+    Staff -> PaymentUI: Xác nhận đã nhận tiền
+    PaymentUI -> PaymentCtrl: Xác nhận thanh toán
+
+else Chuyển khoản
+    PaymentCtrl --> PaymentUI: Hiển thị thông tin / QR
+    PaymentUI --> Staff: Hiển thị QR thanh toán
+    Staff -> PaymentUI: Xác nhận đã nhận chuyển khoản
+    PaymentUI -> PaymentCtrl: Xác nhận thanh toán
+
+else Thẻ
+    PaymentCtrl --> PaymentUI: Hiển thị giao diện thanh toán thẻ
+    PaymentUI --> Staff: Nhập thông tin thanh toán
+    Staff -> PaymentUI: Xác nhận thanh toán
+    PaymentUI -> PaymentCtrl: Xác nhận thanh toán
+end
+
+PaymentCtrl -> Transaction: Cập nhật trạng thái giao dịch
+Transaction -> DB: Lưu trạng thái
+DB --> Transaction: Kết quả
+
+alt Thanh toán thành công
+    Transaction --> PaymentCtrl: Thanh toán thành công
+    PaymentCtrl -> Member: Cập nhật thông tin thanh toán
+    Member -> DB: Lưu lịch sử thanh toán
+    DB --> Member: Lưu thành công
+
+    PaymentCtrl --> PaymentUI: Thanh toán thành công
+    PaymentUI --> Staff: Hiển thị kết quả
+
+else Thanh toán chưa hoàn tất
+    Transaction --> PaymentCtrl: Thanh toán chưa hoàn tất
+    PaymentCtrl --> PaymentUI: Hiển thị trạng thái
+    PaymentUI --> Staff: Thông báo chưa hoàn tất
+end
+
+@enduml

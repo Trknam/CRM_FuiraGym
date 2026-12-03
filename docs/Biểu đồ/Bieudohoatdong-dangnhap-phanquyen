@@ -1,0 +1,43 @@
+@startuml
+!theme plain
+title Biểu đồ hoạt động Hybrid - Đăng nhập và phân quyền
+
+|Người dùng|
+start
+:Truy cập website;
+:Nhập thông tin đăng nhập;
+:Chọn Đăng nhập;
+
+|Hệ thống|
+:Kiểm tra thông tin tài khoản;
+
+if (Thông tin hợp lệ?) then (Có)
+    :Kiểm tra trạng thái tài khoản;
+
+    if (Tài khoản được phép sử dụng?) then (Có)
+        :Xác định vai trò;
+
+        if (Admin?) then (Có)
+            :Hiển thị giao diện Admin;
+        elseif (Staff?) then (Có)
+            :Hiển thị giao diện Staff;
+        else (Hội viên)
+            :Hiển thị giao diện Hội viên;
+        endif
+
+        :Ghi nhận hoạt động đăng nhập;
+        stop
+
+    else (Không)
+        :Thông báo tài khoản chưa được phép sử dụng;
+    endif
+
+else (Không)
+    :Thông báo thông tin đăng nhập không hợp lệ;
+endif
+
+|Người dùng|
+:Nhập lại thông tin;
+
+stop
+@enduml

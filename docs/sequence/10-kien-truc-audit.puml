@@ -1,0 +1,81 @@
+@startuml
+!theme plain
+title Sequence - Kiến trúc xử lý yêu cầu tổng quát và Audit hệ thống
+autonumber
+
+actor "Nhân viên / Admin" as Actor
+person "Hội viên" as Member
+boundary "Browser / Web UI" as UI
+rectangle "Frontend Next.js" as FE
+frame "Protected Module" as Module
+package "API Routes" as Routes
+interface "HTTP API" as API
+component "Backend Express" as BE
+node "Docker Runtime" as Docker
+control "Authorization / Controller" as Ctrl
+hexagon "Validation / Rule Engine" as Rules
+entity "Business Entity" as Entity
+database "PostgreSQL" as DB
+storage "Persistent Storage" as Store
+file "Environment Config" as Env
+folder "Source Modules" as Source
+artifact "Build Artifact" as Artifact
+stack "Session Stack" as Session
+collections "Valkey Collections" as Cache
+queue "Notification Queue" as Notify
+cloud "External Cloud API" as Cloud
+agent "AI Agent" as AI
+card "Payment Card" as Card
+circle "QR Token" as QR
+label "Audit Event" as Audit
+usecase "Business Use Case" as UC
+
+Actor -> UI : Thực hiện chức năng
+Member -> UI : QR / gia hạn công khai
+UI -> FE : Request
+FE -> Module : Chọn module
+Module -> Routes : Gọi route
+Routes -> API : HTTP request
+API -> BE : Chuyển request
+BE -> Docker : Runtime xử lý
+Docker -> Ctrl : Resolve controller
+Ctrl -> Session : Kiểm tra phiên
+Session --> Ctrl : User + role
+Ctrl -> Rules : Kiểm tra permission + dữ liệu
+Rules --> Ctrl : Hợp lệ / lỗi
+Ctrl -> Entity : Áp dụng Business Use Case
+Entity -> DB : CRUD
+DB -> Store : Persist dữ liệu
+DB --> Entity : Result
+Entity --> Ctrl : Business result
+Ctrl -> Cache : Read / invalidate
+Cache --> Ctrl : Cached data
+Ctrl -> Notify : Tạo notification
+Notify --> UI : Cập nhật thông báo
+
+opt AI Workout
+    Ctrl -> AI : Gửi prompt + catalog
+    AI -> Cloud : External AI API
+    Cloud --> AI : JSON plan
+    AI --> Ctrl : Kế hoạch
+end
+
+opt Thanh toán
+    Ctrl -> Card : Phương thức thẻ / payment data
+    Ctrl -> QR : Sinh / kiểm tra QR
+    QR --> Ctrl : QR hợp lệ / hết hạn
+end
+
+Ctrl -> Audit : Ghi AuditLog
+Audit -> DB : Persist audit event
+
+note over Source,Artifact
+Source Modules -> Build Artifact trong quy trình build.
+Environment Config cung cấp cấu hình runtime.
+end note
+
+note over Actor,UC
+Mọi request nghiệp vụ được ánh xạ vào một Use Case,
+được kiểm tra quyền trước khi ghi dữ liệu.
+end note
+@enduml

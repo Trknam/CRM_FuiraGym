@@ -9,7 +9,7 @@ type CurrentUser = {
     fullName: string;
     email: string | null;
     phone: string | null;
-    role: "SUPER_ADMIN" | "BRANCH_MANAGER" | "STAFF" | "TRAINER";
+    role: "SUPER_ADMIN" | "BRANCH_MANAGER" | "STAFF" | "MEMBER" | "TRAINER";
     permissions: Permission[];
 };
 type AuthContextValue = {
@@ -47,7 +47,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     return;
                 }
                 const data = await response.json();
-                if (!cancelled && data?.user) setUser(data.user);
+                if (!cancelled && data?.user) {
+                    setUser(data.user);
+                    if (data.user.role === "MEMBER" && pathname !== "/member") {
+                        router.replace("/member");
+                    }
+                }
                 else if (!cancelled) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
             } catch {
                 if (!cancelled)

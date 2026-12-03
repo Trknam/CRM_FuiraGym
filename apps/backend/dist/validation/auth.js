@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.normalizePhone = normalizePhone;
+exports.phoneSearchVariants = phoneSearchVariants;
+exports.parseDateOnly = parseDateOnly;
 exports.isEmail = isEmail;
 exports.isVietnamPhone = isVietnamPhone;
 exports.validatePassword = validatePassword;
@@ -14,6 +16,28 @@ function normalizePhone(value) {
     if (digits.startsWith("84"))
         return `0${digits.slice(2)}`;
     return digits;
+}
+function phoneSearchVariants(value) {
+    const normalized = normalizePhone(value);
+    const digits = value.replace(/\D/g, "");
+    const variants = new Set([value.trim(), normalized, digits].filter(Boolean));
+    if (normalized.startsWith("0")) {
+        variants.add(`84${normalized.slice(1)}`);
+        variants.add(`+84${normalized.slice(1)}`);
+    }
+    return [...variants];
+}
+function parseDateOnly(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+    if (!match)
+        return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day)
+        return null;
+    return date;
 }
 function isEmail(value) { return EMAIL_REGEX.test(value.trim().toLowerCase()); }
 function isVietnamPhone(value) { return VIETNAM_PHONE_REGEX.test(normalizePhone(value)); }

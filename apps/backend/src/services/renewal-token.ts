@@ -8,6 +8,9 @@ type RenewalTokenPayload = {
 };
 
 function sign(value: string) {
+  if (env.renewalSecret.length < 32) {
+    throw new Error("RENEWAL_SECRET phải được cấu hình và có ít nhất 32 ký tự.");
+  }
   return crypto.createHmac("sha256", env.renewalSecret).update(value).digest("hex");
 }
 

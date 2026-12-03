@@ -1,0 +1,42 @@
+@startuml
+!theme plain
+title Biểu đồ hoạt động Hybrid - AI Workout
+
+|Hội viên|
+start
+:Truy cập AI Workout;
+:Nhập nhu cầu tập luyện;
+:Nhập thông tin liên quan;
+
+|Hệ thống|
+:Tiếp nhận dữ liệu;
+:Phân tích nhu cầu tập luyện;
+
+if (Dữ liệu hợp lệ?) then (Có)
+    :Tìm kiếm bài tập phù hợp;
+    :Kiểm tra điều kiện tập luyện;
+    :Đề xuất bài tập;
+    :Tạo kế hoạch tập luyện;
+
+    |Hội viên|
+    :Xem kế hoạch tập luyện;
+
+    if (Lưu kế hoạch?) then (Có)
+        :Lưu kế hoạch;
+    else (Không)
+    endif
+
+    if (In lịch tập?) then (Có)
+        :In lịch tập;
+    else (Không)
+    endif
+
+else (Không)
+    :Thông báo dữ liệu chưa đầy đủ;
+
+    |Hội viên|
+    :Nhập lại nhu cầu;
+endif
+
+stop
+@enduml

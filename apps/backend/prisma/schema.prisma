@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {
@@ -11,6 +12,7 @@ enum UserRole {
   SUPER_ADMIN
   BRANCH_MANAGER
   STAFF
+  MEMBER
 }
 
 enum AccountApprovalStatus {
@@ -74,6 +76,7 @@ model User {
   role         UserRole @default(STAFF)
   isActive     Boolean  @default(true)
   approvalStatus AccountApprovalStatus @default(ACTIVE)
+  memberId      String?  @unique
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -85,6 +88,7 @@ model User {
   workoutPlans   WorkoutPlan[]
   auditLogs      AuditLog[]
   notifications  Notification[]
+  member         Member?         @relation(fields: [memberId], references: [id], onDelete: SetNull)
 
   @@index([role])
   @@index([isActive])
@@ -166,6 +170,7 @@ model Member {
   checkIns      CheckIn[]
   crmActivities CrmActivity[]
   workoutPlans  WorkoutPlan[]
+  user          User?
 
   @@index([branchId])
   @@index([status])
@@ -384,15 +389,40 @@ model Exercise {
   equipment        String?
   level            String
   description      String?
+  instructions     String?
+  safetyNotes      String?
   isActive         Boolean            @default(true)
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
   workoutExercises WorkoutExercise[]
   embedding        ExerciseEmbedding?
+  media            ExerciseMedia[]
 
   @@index([muscle])
   @@index([level])
   @@index([isActive])
+}
+
+enum ExerciseMediaType {
+  IMAGE
+  VIDEO
+}
+
+model ExerciseMedia {
+  id           String            @id @default(cuid())
+  exerciseId   String
+  type         ExerciseMediaType
+  url          String
+  storageKey   String            @unique
+  originalName String
+  mimeType     String
+  fileSize     Int
+  sortOrder    Int               @default(0)
+  createdAt    DateTime          @default(now())
+
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([exerciseId, type, sortOrder])
 }
 
 model GymSetting {

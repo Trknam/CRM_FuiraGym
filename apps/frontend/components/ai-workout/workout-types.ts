@@ -13,6 +13,17 @@ export type WorkoutExercise = {
         equipment: string | null;
         level: string;
         description: string | null;
+        instructions?: string | null;
+        safetyNotes?: string | null;
+        media?: Array<{
+            id: string;
+            type: "IMAGE" | "VIDEO";
+            url: string;
+            originalName: string;
+            mimeType: string;
+            fileSize: number;
+            sortOrder: number;
+        }>;
     };
 };
 

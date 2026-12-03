@@ -10,10 +10,11 @@ type Trainer = {
     email: string;
     phone: string;
     specialty: string;
+    bio: string;
     status: "Đang hoạt động" | "Tạm nghỉ";
 };
 
-const emptyForm = { name: "", email: "", phone: "", specialty: "" };
+const emptyForm = { name: "", email: "", phone: "", specialty: "", bio: "" };
 
 export default function TrainersPage() {
     const [trainers, setTrainers] = useState<Trainer[]>([]);
@@ -58,6 +59,7 @@ export default function TrainersPage() {
             email: trainer.email,
             phone: trainer.phone,
             specialty: trainer.specialty,
+            bio: trainer.bio,
         });
         setError("");
         setOpen(true);
@@ -250,12 +252,13 @@ export default function TrainersPage() {
                                     ["email", "Email"],
                                     ["phone", "Số điện thoại"],
                                     ["specialty", "Chuyên môn"],
+                                    ["bio", "Kinh nghiệm"],
                                 ] as const
                             ).map(([key, label]) => (
                                 <label key={key} className="text-sm font-semibold">
                                     {label}
                                     <input
-                                        required={key !== "specialty"}
+                                        required={key === "name" || key === "phone"}
                                         name={key}
                                         value={form[key]}
                                         onChange={(event) =>

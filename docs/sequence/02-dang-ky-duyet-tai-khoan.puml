@@ -1,0 +1,36 @@
+@startuml
+!theme plain
+title Sequence - Đăng ký và quản trị viên phê duyệt tài khoản
+autonumber
+
+actor "Người đăng ký" as Applicant
+boundary "FuiraGym Web" as FE
+control "Auth Controller" as Auth
+database "PostgreSQL" as DB
+queue "Notification" as Notify
+actor "Quản trị viên" as Admin
+entity "User" as User
+
+Applicant -> FE : Nhập họ tên + email/SĐT + mật khẩu + xác nhận
+FE -> Auth : POST /api/auth/register
+Auth -> Auth : validateRegister()
+Auth -> DB : Kiểm tra email/SĐT trùng
+DB --> Auth : Không trùng
+Auth -> DB : Tạo User STAFF/PENDING\nisActive=false
+Auth -> DB : Ghi AuditLog đăng ký
+Auth -> DB : Tạo UserBranch cơ sở mặc định
+Auth -> Notify : Tạo thông báo ACCOUNT_APPROVAL
+Notify --> Admin : Có tài khoản chờ duyệt
+Auth --> FE : 201 - Đang chờ phê duyệt
+FE --> Applicant : Thông báo chờ duyệt
+
+Admin -> FE : Mở Quản lý tài khoản
+FE -> DB : GET /api/users
+DB --> FE : Danh sách PENDING
+Admin -> FE : Duyệt tài khoản
+FE -> Auth : PATCH /api/users
+Auth -> DB : approvalStatus=ACTIVE\nisActive=true
+Auth -> DB : Ghi AuditLog "đã duyệt tài khoản"
+Auth --> FE : Tài khoản ACTIVE
+FE --> Admin : Cập nhật trạng thái
+@enduml

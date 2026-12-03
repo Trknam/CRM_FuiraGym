@@ -33,7 +33,7 @@ export async function recordActivity(input: ActivityInput) {
       },
     });
 
-    if (input.notify === false || !actor) return;
+    if (input.notify === false || !actor || actor.role === "MEMBER") return;
 
     const admins = await prisma.user.findMany({
       where: { role: "SUPER_ADMIN", isActive: true, approvalStatus: "ACTIVE" },

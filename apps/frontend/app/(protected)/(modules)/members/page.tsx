@@ -1,12 +1,20 @@
+"use client";
+
 import { CrudModulePage } from "@/components/modules/crud-module-page";
+import { useAuth } from "@/components/auth/auth-context";
 
 export default function MembersPage() {
+    const { can } = useAuth();
     return (
         <CrudModulePage
             title="Hội viên"
             description="Quản lý hồ sơ, trạng thái và lịch sử hội viên."
             action="Thêm hội viên"
             moduleKey="members"
+            readOnly={!can("member.read")}
+            canCreate={can("member.create")}
+            canUpdate={can("member.update")}
+            canDelete={can("member.delete")}
             fields={[
                 { key: "name", label: "Họ và tên", required: true },
                 { key: "phone", label: "Số điện thoại", required: true },

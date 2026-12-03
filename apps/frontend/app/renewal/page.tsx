@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Clock3, Loader2, QrCode, XCircle } from "lucide-react";
 
 type Result = {
-    kind: "loading" | "payment" | "renewed" | "dismissed" | "expired" | "error";
+    kind: "loading" | "payment" | "renewed" | "pending" | "dismissed" | "expired" | "error";
     message: string;
     endDate?: string;
 };
@@ -96,9 +96,8 @@ export default function RenewalPage() {
             const data = await response.json();
             if (!response.ok) throw new Error(data.message ?? "Không thể xác nhận thanh toán.");
             setResult({
-                kind: "renewed",
-                message: data.data?.message ?? "Thanh toán thành công. Gói tập đã được gia hạn.",
-                endDate: data.data?.endDate,
+                kind: "pending",
+                message: data.data?.message ?? "Đã ghi nhận thông báo thanh toán. Gói tập chờ nhân viên xác minh.",
             });
             setPayment(null);
         } catch (error) {
@@ -175,12 +174,10 @@ export default function RenewalPage() {
                             </div>
                         </div>
                         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
-                            Hiện tại FuiraGym chưa kết nối trực tiếp với ngân hàng để tự kiểm tra tiền về.
+                            FuiraGym chưa kết nối trực tiếp với ngân hàng để tự kiểm tra tiền về.
                             <br />
-                            <b>Tạm thời cho đồ án:</b> sau khi chuyển khoản thành công, hãy bấm “Tôi đã thanh toán”
-                            để mô phỏng ngân hàng xác nhận tiền về.
-                            {/* Khi tích hợp ngân hàng thật, thay nút này bằng trạng thái tự động
-                                cập nhật từ webhook/payment provider. */}
+                            Sau khi chuyển khoản, bấm “Tôi đã thanh toán” để gửi thông báo cho trung tâm.
+                            Nhân viên sẽ kiểm tra giao dịch trước khi gia hạn gói tập.
                         </div>
                         <button
                             type="button"
@@ -188,7 +185,7 @@ export default function RenewalPage() {
                             onClick={() => void confirmPaid()}
                             className="mt-4 w-full rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
                         >
-                            {busy ? "Đang xác nhận..." : "Tôi đã thanh toán"}
+                            {busy ? "Đang gửi thông báo..." : "Tôi đã thanh toán"}
                         </button>
                     </div>
                 )}
@@ -207,6 +204,15 @@ export default function RenewalPage() {
                             Cảm ơn anh/chị đã tin tưởng và đến với FuiraGym.
                             <br />Chúc anh/chị một ngày tốt lành.
                         </p>
+                    </div>
+                )}
+
+                {result.kind === "pending" && (
+                    <div className="text-center">
+                        <Clock3 className="mx-auto mb-4 h-12 w-12 text-amber-600" />
+                        <h2 className="text-xl font-bold">Đang chờ xác nhận thanh toán</h2>
+                        <p className="mt-2 text-sm leading-6 text-[#667085]">{result.message}</p>
+                        <p className="mt-4 text-sm text-[#667085]">Vui lòng giữ lại biên lai chuyển khoản. Trung tâm sẽ cập nhật trạng thái sau khi kiểm tra tiền về.</p>
                     </div>
                 )}
 

@@ -53,7 +53,7 @@ export function RegisterForm() {
             <div className="mb-7">
                 <h1 className="text-2xl font-bold">Tạo tài khoản</h1>
                 <p className="mt-2 text-sm text-[var(--muted)]">
-                    Đăng ký tài khoản để sử dụng GymCRM.
+                    Đăng ký tài khoản Hội viên để sử dụng khu vực cá nhân của FuiraGym.
                 </p>
             </div>
             {formError && (

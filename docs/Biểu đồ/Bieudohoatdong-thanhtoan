@@ -1,0 +1,43 @@
+@startuml
+!theme plain
+title Biểu đồ hoạt động Hybrid - Thanh toán
+
+|Staff|
+start
+:Chọn giao dịch;
+:Kiểm tra thông tin giao dịch;
+
+|Hệ thống|
+:Hiển thị thông tin thanh toán;
+
+|Staff|
+:Chọn phương thức thanh toán;
+
+if (Tiền mặt?) then (Có)
+    :Nhận tiền;
+    :Xác nhận thanh toán;
+
+elseif (Chuyển khoản?) then (Có)
+    :Hiển thị thông tin chuyển khoản;
+    :Kiểm tra giao dịch;
+    :Xác nhận thanh toán;
+
+else (Thẻ)
+    :Nhập thông tin thanh toán;
+    :Xác nhận thanh toán;
+endif
+
+|Hệ thống|
+:Cập nhật trạng thái giao dịch;
+
+if (Thanh toán thành công?) then (Có)
+    :Lưu giao dịch;
+    :Ghi nhận nhật ký hoạt động;
+    :Thông báo thanh toán thành công;
+else (Không)
+    :Cập nhật giao dịch chưa hoàn tất;
+    :Thông báo thanh toán thất bại;
+endif
+
+stop
+@enduml

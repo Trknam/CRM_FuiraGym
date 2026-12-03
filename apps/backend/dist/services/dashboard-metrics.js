@@ -38,8 +38,11 @@ async function getDashboardMetrics(branchIds) {
     const branchFilter = branchIds === null ? {} : { branchId: { in: branchIds } };
     const range = getVietnamDateRange();
     const { now, startOfToday, startOfTomorrow, startOfMonth, startOfSevenDaysAgo, startOfFourteenDaysAgo, sevenDaysFromNow } = range;
+    // Tính tháng theo múi giờ Việt Nam, không dùng tháng UTC của máy chủ.
+    const currentVietnamDate = vietnamParts(now);
     const months = Array.from({ length: 6 }, (_, index) => {
-        const { year, month } = vietnamParts(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + index, 1)));
+        const cursor = new Date(Date.UTC(currentVietnamDate.year, currentVietnamDate.month - 1 - 5 + index, 1));
+        const { year, month } = vietnamParts(cursor);
         return { date: vietnamBoundary(year, month, 1), label: `T${month}` };
     });
     const [totalMembers, activeMembers, inactiveMembers, expiredMemberships, expiringMemberships, todayNewMembers, todayCheckIns, weekCheckIns, todayRevenue, monthRevenue, allTimeRevenue, pendingPayments, todayNewLeads, dueFollowUps, inactive14Days, recentMembers, revenuePayments,] = await Promise.all([
@@ -59,7 +62,7 @@ async function getDashboardMetrics(branchIds) {
         prisma_1.prisma.lead.count({ where: { ...branchFilter, status: { in: ["NEW", "POTENTIAL"] }, nextFollowUpAt: { lte: now } } }),
         prisma_1.prisma.member.count({ where: { ...branchFilter, status: "ACTIVE", memberships: { some: { status: "ACTIVE", endDate: { gte: now } } }, checkIns: { none: { status: "VALID", checkedInAt: { gte: startOfFourteenDaysAgo, lt: startOfTomorrow } } } } }),
         prisma_1.prisma.member.findMany({ where: branchFilter, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, fullName: true, phone: true, memberships: { orderBy: { endDate: "desc" }, take: 1, select: { endDate: true, package: { select: { name: true } } } } } }),
-        prisma_1.prisma.payment.findMany({ where: { ...branchFilter, status: "PAID", paidAt: { gte: months[0].date, lt: new Date(months[months.length - 1].date.getTime() + 32 * 86400000) } }, select: { amount: true, paidAt: true } }),
+        prisma_1.prisma.payment.findMany({ where: { ...branchFilter, status: "PAID", paidAt: { gte: months[0].date, lt: range.startOfNextMonth } }, select: { amount: true, paidAt: true } }),
     ]);
     const revenueByMonth = months.map(({ date, label }, index) => {
         const end = index === months.length - 1 ? range.startOfNextMonth : months[index + 1].date;

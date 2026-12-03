@@ -112,8 +112,8 @@ async function main() {
 
   await prisma.trainer.upsert({
     where: { id: "seed-trainer-1" },
-    update: { branchId: branch.id, fullName: "Nguyễn Hoàng Nam", email: "trainer@gymcrm.local", phone: "0909999999", specialty: "Strength & Hypertrophy", hourlyRate: 300000, isActive: true },
-    create: { id: "seed-trainer-1", branchId: branch.id, fullName: "Nguyễn Hoàng Nam", email: "trainer@gymcrm.local", phone: "0909999999", specialty: "Strength & Hypertrophy", hourlyRate: 300000, isActive: true },
+    update: { branchId: branch.id, fullName: "Nguyễn Hoàng Nam", email: "trainer@gymcrm.local", phone: "0909999999", specialty: "Strength & Hypertrophy", bio: "5 năm kinh nghiệm huấn luyện tăng cơ, sức mạnh và cải thiện thể lực.", hourlyRate: 300000, isActive: true },
+    create: { id: "seed-trainer-1", branchId: branch.id, fullName: "Nguyễn Hoàng Nam", email: "trainer@gymcrm.local", phone: "0909999999", specialty: "Strength & Hypertrophy", bio: "5 năm kinh nghiệm huấn luyện tăng cơ, sức mạnh và cải thiện thể lực.", hourlyRate: 300000, isActive: true },
   });
 
   await prisma.lead.upsert({

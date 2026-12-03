@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "fuiragym-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-09-21",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "routes": [
+    {
+      "pattern": "api.fuiragym.site",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "FRONTEND_URL": "https://fuiragym.site",
+    "COOKIE_SECURE": "true",
+    "CLOUDFLARE_WORKER": "true",
+    "RUN_BACKGROUND_JOBS": "false",
+    "DATABASE_POOL_MAX": "5",
+    "WORKOUT_AI_PROVIDER": "gemini",
+    "WORKOUT_AI_MODEL": "gemini-3.8-flash"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

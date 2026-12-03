@@ -17,6 +17,10 @@ export async function cancelExpiredRenewalPayments() {
 }
 
 export async function sendRenewalReminders() {
+  if (env.renewalSecret.length < 32) {
+    console.warn("[renewal] reminder skipped: RENEWAL_SECRET must contain at least 32 characters");
+    return;
+  }
   const now = new Date();
   const until = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
   const memberships = await prisma.membership.findMany({

@@ -1,0 +1,61 @@
+@startuml
+!theme plain
+autonumber
+
+actor "Staff" as Staff
+boundary "Giao diện CRM" as CRMUI
+control "LeadController" as LeadCtrl
+control "CareController" as CareCtrl
+entity "Lead" as Lead
+entity "Lịch sử chăm sóc" as CareHistory
+database "Cơ sở dữ liệu" as DB
+
+Staff -> CRMUI: Nhập thông tin Lead
+CRMUI -> LeadCtrl: Gửi thông tin Lead
+
+LeadCtrl -> Lead: Kiểm tra thông tin
+Lead -> DB: Kiểm tra dữ liệu
+DB --> Lead: Kết quả
+
+alt Thông tin hợp lệ
+    LeadCtrl -> Lead: Tạo Lead
+    Lead -> DB: Lưu Lead
+    DB --> Lead: Lưu thành công
+    Lead --> LeadCtrl: Kết quả
+    LeadCtrl --> CRMUI: Tạo Lead thành công
+    CRMUI --> Staff: Hiển thị Lead
+
+else Thông tin không hợp lệ
+    LeadCtrl --> CRMUI: Thông tin không hợp lệ
+    CRMUI --> Staff: Hiển thị lỗi
+end
+
+Staff -> CRMUI: Cập nhật trạng thái Lead
+CRMUI -> LeadCtrl: Gửi trạng thái mới
+LeadCtrl -> Lead: Cập nhật trạng thái
+Lead -> DB: Lưu trạng thái
+DB --> Lead: Cập nhật thành công
+
+Staff -> CRMUI: Ghi nhận lịch sử chăm sóc
+CRMUI -> CareCtrl: Gửi nội dung chăm sóc
+CareCtrl -> CareHistory: Tạo lịch sử
+CareHistory -> DB: Lưu lịch sử
+DB --> CareHistory: Lưu thành công
+CareHistory --> CareCtrl: Kết quả
+CareCtrl --> CRMUI: Ghi nhận thành công
+CRMUI --> Staff: Hiển thị kết quả
+
+alt Khách hàng đăng ký
+    Staff -> CRMUI: Chuyển Lead thành hội viên
+    CRMUI -> LeadCtrl: Yêu cầu chuyển đổi
+    LeadCtrl -> Lead: Cập nhật trạng thái chuyển đổi
+    Lead -> DB: Lưu trạng thái
+    DB --> Lead: Cập nhật thành công
+    LeadCtrl --> CRMUI: Chuyển đổi thành công
+    CRMUI --> Staff: Tiếp tục tạo hội viên
+else Chưa đăng ký
+    LeadCtrl --> CRMUI: Tiếp tục chăm sóc
+    CRMUI --> Staff: Hiển thị Lead cần theo dõi
+end
+
+@enduml
