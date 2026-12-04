@@ -4,10 +4,18 @@ export type ExerciseMediaItem = {
     id: string;
     type: "IMAGE" | "VIDEO";
     url: string;
-    originalName: string;
-    mimeType: string;
-    fileSize: number;
+    originalName?: string | null;
+    mimeType?: string | null;
+    fileSize?: number | null;
     sortOrder: number;
+    sourceType?: "UPLOAD" | "EXTERNAL";
+    sourceName?: string | null;
+    sourceUrl?: string | null;
+    licenseName?: string | null;
+    licenseUrl?: string | null;
+    attribution?: string | null;
+    rightsStatus?: "UNVERIFIED" | "DECLARED" | "VERIFIED" | "REJECTED";
+    verifiedAt?: string | null;
 };
 
 export type ExerciseDetail = {
@@ -31,6 +39,29 @@ export function ExerciseDetailDialog({
 }) {
     const images = exercise.media?.filter((item) => item.type === "IMAGE") ?? [];
     const videos = exercise.media?.filter((item) => item.type === "VIDEO") ?? [];
+    const isVerified = (item: ExerciseMediaItem) => item.rightsStatus === "DECLARED" || item.rightsStatus === "VERIFIED";
+    const getVideoEmbedUrl = (rawUrl: string) => {
+        try {
+            const parsed = new URL(rawUrl);
+            if (parsed.protocol !== "https:") return null;
+            if (parsed.hostname === "youtu.be") {
+                const id = parsed.pathname.split("/").filter(Boolean)[0];
+                return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : null;
+            }
+            if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(parsed.hostname)) {
+                const id = parsed.pathname.startsWith("/embed/") ? parsed.pathname.split("/")[2] : parsed.searchParams.get("v");
+                return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : null;
+            }
+            if (parsed.hostname === "player.vimeo.com" && parsed.pathname.startsWith("/video/")) return rawUrl;
+            if (parsed.hostname === "vimeo.com") {
+                const id = parsed.pathname.split("/").filter(Boolean)[0];
+                return id && /^\d+$/.test(id) ? `https://player.vimeo.com/video/${id}` : null;
+            }
+            return null;
+        } catch {
+            return null;
+        }
+    };
 
     return (
         <div
@@ -66,8 +97,16 @@ export function ExerciseDetailDialog({
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             {images.map((item) => (
                                 <figure key={item.id} className="overflow-hidden rounded-xl border border-slate-200">
-                                    <img src={item.url} alt={exercise.name} className="aspect-video w-full object-cover" />
-                                    <figcaption className="truncate px-3 py-2 text-xs text-slate-500">{item.originalName}</figcaption>
+                                    {isVerified(item) ? <img src={item.url} alt={exercise.name} loading="lazy" className="aspect-video w-full object-cover" /> : <div className="flex aspect-video items-center justify-center bg-slate-50 p-4 text-center text-xs text-amber-700">Ảnh đang chờ xác minh quyền sử dụng</div>}
+                                    <figcaption className="space-y-1 px-3 py-2 text-xs text-slate-500">
+                                        <span className="block truncate">{item.originalName || item.sourceName || "Ảnh minh họa"}</span>
+                                        {item.sourceName && <span className="block">Nguồn: {item.sourceName}</span>}
+                                        {item.sourceUrl && <a className="block text-indigo-600 underline" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Mở trang nguồn</a>}
+                                        {item.attribution && <span className="block">Ghi công: {item.attribution}</span>}
+                                        {item.licenseName && <span className="block">License: {item.licenseName}</span>}
+                                        {item.licenseUrl && <a className="block text-indigo-600 underline" href={item.licenseUrl} target="_blank" rel="noopener noreferrer">Xem giấy phép</a>}
+                                        {item.rightsStatus && <span className="block">Trạng thái quyền: {item.rightsStatus}</span>}
+                                    </figcaption>
                                 </figure>
                             ))}
                         </div>
@@ -80,8 +119,27 @@ export function ExerciseDetailDialog({
                         <div className="grid gap-4 md:grid-cols-2">
                             {videos.map((item) => (
                                 <div key={item.id} className="overflow-hidden rounded-xl border border-slate-200">
-                                    <video controls preload="metadata" className="aspect-video w-full bg-black" src={item.url} />
-                                    <p className="truncate px-3 py-2 text-xs text-slate-500">{item.originalName}</p>
+                                    {isVerified(item) ? (
+                                        item.sourceType === "EXTERNAL" && getVideoEmbedUrl(item.url) ? (
+                                            <iframe title={`Video hướng dẫn ${exercise.name}`} src={getVideoEmbedUrl(item.url) ?? undefined} className="aspect-video w-full bg-black" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
+                                        ) : item.sourceType === "EXTERNAL" && !/\.(mp4|webm|mov)(\?|$)/i.test(item.url) ? (
+                                            <div className="flex aspect-video items-center justify-center bg-slate-50 p-4 text-center text-sm text-slate-600">Nguồn video bên ngoài không hỗ trợ nhúng trực tiếp.</div>
+                                        ) : (
+                                            <video controls preload="metadata" className="aspect-video w-full bg-black" src={item.url} />
+                                        )
+                                    ) : (
+                                        <div className="flex aspect-video items-center justify-center bg-amber-50 p-4 text-center text-sm text-amber-800">Video đang chờ Admin xác minh quyền sử dụng.</div>
+                                    )}
+                                    <div className="space-y-1 px-3 py-2 text-xs text-slate-500">
+                                        <p className="truncate">{item.originalName || item.sourceName || "Video hướng dẫn"}</p>
+                                        {item.sourceName && <p>Nguồn: {item.sourceName}</p>}
+                                        {item.sourceUrl && <a className="block text-indigo-600 underline" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Mở trang nguồn</a>}
+                                        {item.attribution && <p>Ghi công: {item.attribution}</p>}
+                                        {item.licenseName && <p>License: {item.licenseName}</p>}
+                                        {item.licenseUrl && <a className="block text-indigo-600 underline" href={item.licenseUrl} target="_blank" rel="noopener noreferrer">Xem giấy phép</a>}
+                                        {item.rightsStatus && <p>Trạng thái quyền: {item.rightsStatus}</p>}
+                                        {item.sourceType === "EXTERNAL" && <a className="block text-indigo-600 underline" href={item.url} target="_blank" rel="noopener noreferrer">Mở nguồn gốc</a>}
+                                    </div>
                                 </div>
                             ))}
                         </div>

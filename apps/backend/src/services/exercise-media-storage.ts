@@ -1,6 +1,7 @@
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 
 export const EXERCISE_MEDIA_DIRECTORY = path.resolve(
   process.env.EXERCISE_MEDIA_DIR ?? path.join(process.cwd(), "uploads", "exercises"),
@@ -22,6 +23,57 @@ export type StoredExerciseMedia = {
   fileSize: number;
   type: "IMAGE" | "VIDEO";
 };
+
+const DEFAULT_VIDEO_MEDIA_HOSTS = [
+  "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+  "youtube-nocookie.com", "www.youtube-nocookie.com",
+  "vimeo.com", "www.vimeo.com", "player.vimeo.com",
+];
+// Free Exercise DB static image assets are served from GitHub's raw content host.
+const DEFAULT_IMAGE_MEDIA_HOSTS = ["raw.githubusercontent.com"];
+
+function isPrivateOrLocalHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+  if (isIP(host)) return true; // External media must use a public, allowlisted DNS hostname.
+  return false;
+}
+
+function configuredExternalMediaHosts(type: "IMAGE" | "VIDEO") {
+  const configured = (process.env.EXERCISE_MEDIA_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, ""))
+    .filter(Boolean);
+  const defaults = type === "IMAGE" ? DEFAULT_IMAGE_MEDIA_HOSTS : DEFAULT_VIDEO_MEDIA_HOSTS;
+  return new Set([...defaults, ...configured]);
+}
+
+/** Validates an external media URL without resolving, fetching, or redirecting to it. */
+export function validateExternalExerciseMediaUrl(value: unknown, type: "IMAGE" | "VIDEO" = "VIDEO"): string {
+  if (typeof value !== "string" || value.length > 2048) throw new Error("URL media bên ngoài không hợp lệ.");
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { throw new Error("URL media bên ngoài không hợp lệ."); }
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new Error("Chỉ chấp nhận URL HTTPS không chứa thông tin đăng nhập.");
+  }
+  if (parsed.port && parsed.port !== "443") throw new Error("URL không được sử dụng cổng mạng tùy chỉnh.");
+  if (isPrivateOrLocalHost(hostname)) throw new Error("Không chấp nhận địa chỉ localhost hoặc IP nội bộ.");
+  if (!configuredExternalMediaHosts(type).has(hostname)) throw new Error("Tên miền media chưa được cho phép cho loại tệp này.");
+  return parsed.toString();
+}
+
+/** Metadata links are never fetched; require a credential-free public HTTPS URL. */
+export function validateExerciseMediaMetadataUrl(value: unknown, fieldLabel: string): string | null {
+  if (value == null || String(value).trim() === "") return null;
+  let parsed: URL;
+  try { parsed = new URL(String(value).trim()); } catch { throw new Error(`${fieldLabel} không hợp lệ.`); }
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || (parsed.port && parsed.port !== "443") || isPrivateOrLocalHost(hostname)) {
+    throw new Error(`${fieldLabel} phải là URL HTTPS công khai.`);
+  }
+  return parsed.toString();
+}
 
 function hasValidSignature(buffer: Buffer, mimeType: string) {
   if (mimeType === "image/jpeg") return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;

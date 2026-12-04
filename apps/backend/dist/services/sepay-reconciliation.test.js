@@ -16,6 +16,21 @@ const transaction = {
     transaction_content: "CT DEN: GYMABC123 SEVQR chuyen khoan",
     reference_number: "128T26C041A920H2",
 };
+(0, node_test_1.default)("chỉ đối soát khi hóa đơn vẫn PENDING và phương thức, số tiền, mã không đổi", () => {
+    const original = { method: "BANK_TRANSFER", amount: 5000, note: "SEPAY_CODE:GYMABC123" };
+    const current = { status: "PENDING", ...original };
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)(current, original), true);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, status: "PAID" }, original), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, method: "CASH" }, original), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)(current, { ...original, method: "CASH" }), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, amount: 6000 }, original), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, note: "SEPAY_CODE:OTHER" }, original), false);
+});
+(0, node_test_1.default)("không lưu cache PENDING nếu trạng thái đã đổi hoặc cache generation bị invalidate", () => {
+    strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("PENDING", 3, 3), true);
+    strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("PAID", 3, 3), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("PENDING", 3, 4), false);
+});
 (0, node_test_1.default)("Nội dung QR mới bắt đầu bằng SEVQR và giữ nguyên mã đối soát", () => {
     strict_1.default.equal((0, sepay_reconciliation_1.formatSePayTransferContent)("GYM55490151B9B2"), "SEVQR GYM55490151B9B2");
     strict_1.default.equal((0, sepay_reconciliation_1.formatSePayTransferContent)("SEVQR GYM55490151B9B2"), "SEVQR GYM55490151B9B2");

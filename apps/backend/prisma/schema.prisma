@@ -88,6 +88,7 @@ model User {
   workoutPlans   WorkoutPlan[]
   auditLogs      AuditLog[]
   notifications  Notification[]
+  uploadedExerciseMedia ExerciseMedia[] @relation("ExerciseMediaUploader")
   member         Member?         @relation(fields: [memberId], references: [id], onDelete: SetNull)
 
   @@index([role])
@@ -409,21 +410,45 @@ enum ExerciseMediaType {
   VIDEO
 }
 
+enum ExerciseMediaSourceType {
+  UPLOAD
+  EXTERNAL
+}
+
+enum ExerciseMediaRightsStatus {
+  UNVERIFIED
+  DECLARED
+  VERIFIED
+  REJECTED
+}
+
 model ExerciseMedia {
   id           String            @id @default(cuid())
   exerciseId   String
   type         ExerciseMediaType
   url          String
-  storageKey   String            @unique
-  originalName String
-  mimeType     String
-  fileSize     Int
+  storageKey   String?           @unique
+  originalName String?
+  mimeType     String?
+  fileSize     Int?
   sortOrder    Int               @default(0)
+  sourceType   ExerciseMediaSourceType @default(UPLOAD)
+  rightsStatus ExerciseMediaRightsStatus @default(UNVERIFIED)
+  sourceName   String?
+  sourceUrl    String?
+  licenseName  String?
+  licenseUrl   String?
+  attribution  String?
+  verifiedAt   DateTime?
+  uploadedById String?
   createdAt    DateTime          @default(now())
 
-  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  exercise  Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  uploadedBy User?   @relation("ExerciseMediaUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([exerciseId, type, sortOrder])
+  @@index([sourceType, rightsStatus])
+  @@index([uploadedById])
 }
 
 model GymSetting {

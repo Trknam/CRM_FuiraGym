@@ -53,6 +53,26 @@ services:
       postgres:
         condition: service_healthy
 
+  # Chỉ chạy khi chủ động khôi phục media; không tự khởi động cùng stack.
+  exercise-media-restore:
+    image: postgres:16-alpine
+    profiles: ["maintenance"]
+    user: "0:0"
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: gymcrm
+      PGPASSWORD: gymcrm_password
+      PGDATABASE: gymcrm
+      RESTORE_MEDIA_DIR: /exercise-media
+    volumes:
+      - postgres_backups:/backups:ro
+      - exercise_media:/exercise-media
+      - ./scripts/postgres-restore.sh:/usr/local/bin/postgres-restore.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   valkey:
     image: valkey/valkey:8-alpine
     container_name: gym-crm-valkey
@@ -108,6 +128,7 @@ services:
       SEPAY_API_TOKEN: ${SEPAY_API_TOKEN:-}
       SEPAY_API_BASE_URL: ${SEPAY_API_BASE_URL:-https://userapi.sepay.vn/v2}
       EXERCISE_MEDIA_DIR: /app/apps/backend/uploads/exercises
+      EXERCISE_MEDIA_ALLOWED_HOSTS: ${EXERCISE_MEDIA_ALLOWED_HOSTS:-}
     volumes:
       - exercise_media:/app/apps/backend/uploads/exercises
     extra_hosts:

@@ -38,8 +38,40 @@ let lastSePayRequestAt = 0;
 let sePayBlockedUntil = 0;
 let sePayRequestQueue: Promise<void> = Promise.resolve();
 const receivingAccountCache = new Map<string, number>();
-const reconciliationInFlight = new Map<string, Promise<Awaited<ReturnType<typeof reconcileSePayPaymentInternal>>>>();
-const pendingReconciliationCache = new Map<string, { expiresAt: number; result: Awaited<ReturnType<typeof reconcileSePayPaymentInternal>> }>();
+type ReconciliationSnapshot = { method: string; amount: unknown; note: string | null };
+const reconciliationInFlight = new Map<string, {
+  promise: Promise<Awaited<ReturnType<typeof reconcileSePayPaymentInternal>>>;
+  snapshot: ReconciliationSnapshot;
+}>();
+const pendingReconciliationCache = new Map<string, {
+  expiresAt: number;
+  result: Awaited<ReturnType<typeof reconcileSePayPaymentInternal>>;
+  snapshot: ReconciliationSnapshot;
+}>();
+const reconciliationGeneration = new Map<string, number>();
+
+export function isCurrentPendingBankTransferSnapshot(
+  current: { status: string; method: string; amount: unknown; note: string | null },
+  original: ReconciliationSnapshot,
+) {
+  return current.status === "PENDING"
+    && current.method === "BANK_TRANSFER"
+    && current.method === original.method
+    && Number(current.amount) === Number(original.amount)
+    && current.note === original.note;
+}
+
+export function shouldCachePendingReconciliation(status: string, generationAtStart: number, currentGeneration: number) {
+  return status === "PENDING" && generationAtStart === currentGeneration;
+}
+
+export function invalidateSePayReconciliationCache(paymentId: string) {
+  reconciliationGeneration.set(paymentId, (reconciliationGeneration.get(paymentId) ?? 0) + 1);
+  const prefix = `${paymentId}:`;
+  for (const key of pendingReconciliationCache.keys()) {
+    if (key.startsWith(prefix)) pendingReconciliationCache.delete(key);
+  }
+}
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -321,14 +353,17 @@ async function findIncomingTransaction(codes: string[], amount: number, accountN
   return { transaction: null, manualReview: false as const };
 }
 
-async function reconcileSePayPaymentInternal(paymentId: string, branchIds: string[]) {
+async function reconcileSePayPaymentInternal(paymentId: string, branchIds: string[], expectedSnapshot: ReconciliationSnapshot) {
   const payment = await prisma.payment.findFirst({
     where: { id: paymentId, branchId: { in: branchIds } },
     include: { membership: { include: { package: true } }, member: true },
   });
   if (!payment) throw Object.assign(new Error("Không tìm thấy giao dịch."), { status: 404 });
-  if (payment.status === "PAID") return { status: "PAID" as const, alreadyPaid: true };
+  if (payment.status === "PAID") return { status: "PAID" as const, alreadyPaid: true, payment };
   if (payment.status !== "PENDING") return { status: payment.status, alreadyPaid: false };
+  if (!isCurrentPendingBankTransferSnapshot(payment, expectedSnapshot)) {
+    throw Object.assign(new Error("Giao dịch đã thay đổi trước khi bắt đầu đối soát. Vui lòng tải lại."), { status: 409 });
+  }
   if (payment.method !== "BANK_TRANSFER") {
     throw Object.assign(new Error("Chỉ đối soát SePay cho giao dịch chuyển khoản."), { status: 400 });
   }
@@ -360,6 +395,18 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
   const reconciliation = await findIncomingTransaction(searchCodes, Number(payment.amount), accountNo, payment.createdAt, payment.expiresAt);
   const transaction = reconciliation.transaction;
   if (!transaction) {
+    // SePay API có thể mất vài giây; kiểm tra lại trạng thái để không trả PENDING
+    // nếu nhân viên đã hủy hóa đơn trong lúc request đang chờ SePay.
+    const latest = await prisma.payment.findFirst({
+      where: { id: payment.id, branchId: { in: branchIds } },
+      include: { membership: { include: { package: true } }, member: true },
+    });
+    if (!latest) throw Object.assign(new Error("Không tìm thấy giao dịch."), { status: 404 });
+    if (latest.status === "PAID") return { status: "PAID" as const, alreadyPaid: true, payment: latest };
+    if (latest.status !== "PENDING") return { status: latest.status, alreadyPaid: false };
+    if (!isCurrentPendingBankTransferSnapshot(latest, payment)) {
+      throw Object.assign(new Error("Giao dịch đã thay đổi trong lúc đối soát. Vui lòng tải lại và kiểm tra lại thanh toán."), { status: 409 });
+    }
     if (payment.expiresAt && payment.expiresAt.getTime() <= Date.now() && !reconciliation.manualReview) {
       return { status: "EXPIRED" as const, alreadyPaid: false };
     }
@@ -379,9 +426,12 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
       where: { id: payment.id, branchId: { in: branchIds } },
       include: { membership: { include: { package: true } }, member: true },
     });
-    if (!current) throw new Error("Giao dịch không còn tồn tại.");
-    if (current.status === "PAID") return { status: "PAID" as const, alreadyPaid: true };
+    if (!current) throw Object.assign(new Error("Giao dịch không còn tồn tại."), { status: 404 });
+    if (current.status === "PAID") return { status: "PAID" as const, alreadyPaid: true, payment: current };
     if (current.status !== "PENDING") return { status: current.status, alreadyPaid: false };
+    if (!isCurrentPendingBankTransferSnapshot(current, payment)) {
+      throw Object.assign(new Error("Giao dịch đã thay đổi trong lúc đối soát. Vui lòng tải lại và kiểm tra lại thanh toán."), { status: 409 });
+    }
     const transactionTime = parseSePayTransactionDate(transaction.transaction_date);
     if (current.expiresAt && transactionTime.getTime() > current.expiresAt.getTime()) {
       return { status: "EXPIRED" as const, alreadyPaid: false };
@@ -398,14 +448,14 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
       },
       select: { id: true },
     });
-    if (duplicate) throw new Error("Giao dịch SePay này đã được đối soát cho một hóa đơn khác.");
+    if (duplicate) throw Object.assign(new Error("Giao dịch SePay này đã được đối soát cho một hóa đơn khác."), { status: 409 });
 
     const metadata = "|SEPAY_TX:" + transaction.id + "|SEPAY_REF:" + String(transaction.reference_number ?? "");
     const claim = await tx.payment.updateMany({
       where: { id: current.id, status: "PENDING", note: current.note },
       data: { status: "PAID", paidAt: new Date(), note: (current.note ?? "") + metadata },
     });
-    if (claim.count !== 1) throw new Error("Giao dịch vừa được xử lý ở một yêu cầu khác. Hãy tải lại.");
+    if (claim.count !== 1) throw Object.assign(new Error("Giao dịch vừa được xử lý ở một yêu cầu khác. Hãy tải lại."), { status: 409 });
 
     if (current.note?.startsWith("RENEWAL:") && current.membership) {
       const now = new Date();
@@ -425,7 +475,12 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
         data: { note: "RENEWAL_COMPLETED:" + current.membership.id + (code ? "|SEPAY_CODE:" + code : "") + metadata },
       });
     }
-    return { status: "PAID" as const, alreadyPaid: false, referenceNumber: transaction.reference_number };
+    // Đọc lại trong transaction để route không cần truy vấn DB sau commit.
+    const confirmedPayment = await tx.payment.findUniqueOrThrow({
+      where: { id: current.id },
+      include: { membership: { include: { package: true } }, member: true },
+    });
+    return { status: "PAID" as const, alreadyPaid: false, payment: confirmedPayment, referenceNumber: transaction.reference_number };
   }, { isolationLevel: "Serializable" });
 
   return result;
@@ -433,18 +488,76 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
 
 export async function reconcileSePayPayment(paymentId: string, branchIds: string[]) {
   const cacheKey = `${paymentId}:${[...branchIds].sort().join(",")}`;
+  const now = Date.now();
+  // Dọn các entry hết hạn theo batch để Map không giữ cache của hóa đơn cũ vô thời hạn.
+  for (const [key, entry] of pendingReconciliationCache) {
+    if (entry.expiresAt <= now) pendingReconciliationCache.delete(key);
+  }
   const cached = pendingReconciliationCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.result;
+  if (cached) {
+    // Cache PENDING chỉ là cache tối ưu API SePay; trạng thái DB mới là nguồn sự thật.
+    // Kiểm tra DB trước khi trả cache để không báo PENDING sau khi hóa đơn đã bị hủy.
+    const current = await prisma.payment.findFirst({
+      where: { id: paymentId, branchId: { in: branchIds } },
+      select: { status: true, method: true, amount: true, note: true },
+    });
+    if (current && isCurrentPendingBankTransferSnapshot(current, cached.snapshot)) return cached.result;
+    pendingReconciliationCache.delete(cacheKey);
+  }
   const inFlight = reconciliationInFlight.get(cacheKey);
-  if (inFlight) return inFlight;
-  const task = reconcileSePayPaymentInternal(paymentId, branchIds).then((result) => {
+  if (inFlight) {
+    const result = await inFlight.promise;
     if (result.status === "PENDING") {
-      pendingReconciliationCache.set(cacheKey, { expiresAt: Date.now() + SEPAY_PENDING_CACHE_TTL_MS, result });
+      // Request chờ in-flight phải xác minh lại DB vì hóa đơn có thể đã bị hủy
+      // sau khi request đầu tiên đọc trạng thái nhưng trước khi Promise hoàn tất.
+      const latest = await prisma.payment.findFirst({
+        where: { id: paymentId, branchId: { in: branchIds } },
+        include: { membership: { include: { package: true } }, member: true },
+      });
+      if (!latest) throw Object.assign(new Error("Không tìm thấy giao dịch."), { status: 404 });
+      if (latest.status === "PAID") return { status: "PAID" as const, alreadyPaid: true, payment: latest };
+      if (latest.status !== "PENDING") return { status: latest.status, alreadyPaid: false };
+      if (!isCurrentPendingBankTransferSnapshot(latest, inFlight.snapshot)) {
+        throw Object.assign(new Error("Giao dịch đã thay đổi trong lúc yêu cầu đối soát khác đang chạy. Vui lòng tải lại."), { status: 409 });
+      }
+    }
+    // Chỉ request đầu tiên thực hiện chuyển trạng thái mới ghi Activity Log.
+    // Request đồng thời dùng chung kết quả nhưng không tạo bản ghi trùng.
+    return result.status === "PAID" ? { ...result, alreadyPaid: true } : result;
+  }
+  const generation = reconciliationGeneration.get(paymentId) ?? 0;
+  const initial = await prisma.payment.findFirst({
+    where: { id: paymentId, branchId: { in: branchIds } },
+    select: { method: true, amount: true, note: true },
+  });
+  if (!initial) throw Object.assign(new Error("Không tìm thấy giao dịch."), { status: 404 });
+  const resultSnapshot: ReconciliationSnapshot = { method: initial.method, amount: initial.amount, note: initial.note };
+  const task = reconcileSePayPaymentInternal(paymentId, branchIds, resultSnapshot).then(async (result) => {
+    if (result.status === "PENDING") {
+      // Xác minh lần cuối sau khi request SePay hoàn tất; generation ngăn task cũ
+      // ghi lại cache sau khi một thao tác hủy/xóa vừa invalidate payment này.
+      const latest = await prisma.payment.findFirst({
+        where: { id: paymentId, branchId: { in: branchIds } },
+        include: { membership: { include: { package: true } }, member: true },
+      });
+      if (!latest) throw Object.assign(new Error("Không tìm thấy giao dịch."), { status: 404 });
+      if (latest.status === "PAID") return { status: "PAID" as const, alreadyPaid: true, payment: latest };
+      if (latest.status !== "PENDING") return { status: latest.status, alreadyPaid: false };
+      if (!isCurrentPendingBankTransferSnapshot(latest, resultSnapshot)) {
+        throw Object.assign(new Error("Giao dịch đã thay đổi trong lúc đối soát. Vui lòng tải lại và kiểm tra lại thanh toán."), { status: 409 });
+      }
+      if (shouldCachePendingReconciliation(result.status, generation, reconciliationGeneration.get(paymentId) ?? 0)) {
+        pendingReconciliationCache.set(cacheKey, {
+          expiresAt: Date.now() + SEPAY_PENDING_CACHE_TTL_MS,
+          result,
+          snapshot: resultSnapshot,
+        });
+      }
     } else {
       pendingReconciliationCache.delete(cacheKey);
     }
     return result;
   }).finally(() => reconciliationInFlight.delete(cacheKey));
-  reconciliationInFlight.set(cacheKey, task);
+  reconciliationInFlight.set(cacheKey, { promise: task, snapshot: resultSnapshot });
   return task;
 }

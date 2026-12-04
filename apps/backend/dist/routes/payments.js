@@ -22,6 +22,10 @@ const statusMap = {
 };
 const methods = { CASH: "Tiền mặt", BANK_TRANSFER: "Chuyển khoản", CARD: "Thẻ" };
 const statuses = { PAID: "Đã thanh toán", PENDING: "Chờ thanh toán", CANCELLED: "Đã hủy" };
+const publicPaymentNote = (note) => String(note ?? "")
+    .split("|")
+    .filter((part) => !/^SEPAY_(?:TX|REF):/i.test(part))
+    .join("|");
 const out = (x) => ({
     id: x.id,
     member: x.member.fullName,
@@ -33,7 +37,7 @@ const out = (x) => ({
     status: statuses[x.status],
     date: x.paidAt?.toISOString().slice(0, 10) ?? "",
     paidAt: x.paidAt?.toISOString() ?? null,
-    note: x.note ?? "",
+    note: publicPaymentNote(x.note),
 });
 exports.paymentsRoutes = (0, express_1.Router)();
 // Giao dịch đã commit không được trả lỗi 500 chỉ vì cache hoặc Audit gặp sự cố.
@@ -202,10 +206,16 @@ exports.paymentsRoutes.post("/:id/reconcile-sepay", async (req, res) => {
         const reconcileMessage = "message" in result ? result.message : undefined;
         await safeInvalidatePayments();
         if (result.status === "PAID") {
-            return res.json({ data: result, message: result.alreadyPaid ? "Giao dịch đã được xác nhận trước đó." : "SePay đã xác nhận tiền về thành công." });
+            if (!result.alreadyPaid) {
+                await safeRecordPaymentActivity({ req, action: "đã đối soát thanh toán qua SePay", entity: "payment", entityId: result.payment.id, targetName: result.payment.member.fullName, branchId: result.payment.branchId, details: "Mã giao dịch SePay đã được xác minh tự động." });
+            }
+            return res.json({ data: out(result.payment), message: result.alreadyPaid ? "Giao dịch đã được xác nhận trước đó." : "SePay đã xác nhận tiền về thành công." });
         }
         if (result.status === "EXPIRED") {
             return res.status(410).json({ data: result, message: "Yêu cầu thanh toán đã hết hạn. Không tự động kích hoạt gói; cần nhân viên kiểm tra giao dịch đến muộn." });
+        }
+        if (result.status !== "PENDING") {
+            return res.status(409).json({ data: { status: result.status }, message: "Giao dịch không còn ở trạng thái chờ thanh toán nên không thể đối soát tiếp." });
         }
         return res.status(202).json({
             data: result,
@@ -218,6 +228,8 @@ exports.paymentsRoutes.post("/:id/reconcile-sepay", async (req, res) => {
         const status = error?.status;
         if (status)
             return res.status(status).json({ message: error.message });
+        if (error?.code === "P2034")
+            return res.status(409).json({ message: "Giao dịch vừa được xử lý hoặc thay đổi ở một thao tác khác. Vui lòng tải lại." });
         console.error("[payments] SePay reconciliation failed", error);
         return res.status(500).json({ message: "Không thể đối soát giao dịch SePay." });
     }
@@ -235,6 +247,9 @@ exports.paymentsRoutes.post("/:id/confirm", async (req, res) => {
         if (existing.status === "PENDING" && existing.method === "BANK_TRANSFER") {
             const result = await (0, sepay_reconciliation_1.reconcileSePayPayment)(existing.id, ids);
             if (result.status !== "PAID") {
+                if (result.status !== "PENDING" && result.status !== "EXPIRED") {
+                    return res.status(409).json({ data: { status: result.status }, message: "Giao dịch không còn ở trạng thái chờ thanh toán nên không thể xác nhận tiếp." });
+                }
                 const manualReview = "manualReview" in result && result.manualReview === true;
                 const reconcileMessage = "message" in result ? result.message : undefined;
                 return res.status(result.status === "EXPIRED" ? 410 : 409).json({
@@ -245,12 +260,11 @@ exports.paymentsRoutes.post("/:id/confirm", async (req, res) => {
                             : "SePay chưa ghi nhận giao dịch khớp. Hệ thống vẫn giữ trạng thái chờ thanh toán.",
                 });
             }
-            const confirmed = await prisma_1.prisma.payment.findUnique({ where: { id: existing.id }, include: { member: true, membership: { include: { package: true } } } });
-            if (!confirmed)
-                return res.status(404).json({ message: "Không tìm thấy giao dịch sau đối soát." });
             await safeInvalidatePayments();
-            await safeRecordPaymentActivity({ req, action: "đã đối soát thanh toán qua SePay", entity: "payment", entityId: confirmed.id, targetName: confirmed.member.fullName, branchId: confirmed.branchId, details: "Mã giao dịch SePay đã được xác minh tự động." });
-            return res.json({ data: out(confirmed), message: "SePay đã xác nhận tiền về thành công." });
+            if (!result.alreadyPaid) {
+                await safeRecordPaymentActivity({ req, action: "đã đối soát thanh toán qua SePay", entity: "payment", entityId: result.payment.id, targetName: result.payment.member.fullName, branchId: result.payment.branchId, details: "Mã giao dịch SePay đã được xác minh tự động." });
+            }
+            return res.json({ data: out(result.payment), message: "SePay đã xác nhận tiền về thành công." });
         }
         if (existing.note?.startsWith("RENEWAL_COMPLETED:")) {
             return res.status(409).json({ message: "Giao dịch gia hạn này đã được xác nhận trước đó." });
@@ -292,11 +306,26 @@ exports.paymentsRoutes.post("/:id/confirm", async (req, res) => {
                 membershipEndDate: result.endDate,
             });
         }
-        const row = await prisma_1.prisma.payment.update({
-            where: { id: existing.id },
-            data: { status: "PAID", paidAt: new Date() },
-            include: { member: true, membership: { include: { package: true } } },
+        const row = await prisma_1.prisma.$transaction(async (tx) => {
+            const claimed = await tx.payment.updateMany({
+                where: {
+                    id: existing.id,
+                    branchId: { in: ids },
+                    status: "PENDING",
+                    method: existing.method,
+                    note: existing.note,
+                },
+                data: { status: "PAID", paidAt: new Date() },
+            });
+            if (claimed.count !== 1)
+                return null;
+            return tx.payment.findUniqueOrThrow({
+                where: { id: existing.id },
+                include: { member: true, membership: { include: { package: true } } },
+            });
         });
+        if (!row)
+            return res.status(409).json({ message: "Giao dịch vừa được hủy hoặc thay đổi ở thao tác khác. Hãy tải lại danh sách trước khi xác nhận." });
         await safeInvalidatePayments();
         await safeRecordPaymentActivity({ req, action: "đã xác nhận thanh toán", entity: "payment", entityId: row.id, targetName: row.member.fullName, branchId: row.branchId, details: "Số tiền: " + Number(row.amount).toLocaleString("vi-VN") + " VNĐ" });
         return res.json({ data: out(row), message: "Đã xác nhận thanh toán thành công." });
@@ -305,6 +334,8 @@ exports.paymentsRoutes.post("/:id/confirm", async (req, res) => {
         const s = error?.status;
         if (s)
             return res.status(s).json({ message: error.message });
+        if (error?.code === "P2034")
+            return res.status(409).json({ message: "Giao dịch vừa được xử lý ở một thao tác khác. Vui lòng tải lại." });
         if (error instanceof Error && /giao dịch gia hạn|nâng cấp|membership|số tiền giao dịch|đã hủy|đã được xác nhận|hết hạn/i.test(error.message)) {
             return res.status(409).json({ message: error.message });
         }
@@ -338,29 +369,56 @@ exports.paymentsRoutes.patch("/", async (req, res) => {
             if (requestedStatus !== "CANCELLED") {
                 return res.status(400).json({ message: "Không sửa số tiền hoặc phương thức của yêu cầu nâng cấp. Chỉ có thể hủy yêu cầu rồi tạo lại." });
             }
-            const cancelled = await prisma_1.prisma.payment.update({
-                where: { id: existing.id },
-                data: { status: "CANCELLED", paidAt: null, note: "UPGRADE_CANCELLED:" + existing.note },
-                include: { member: true, membership: { include: { package: true } } },
+            const cancelled = await prisma_1.prisma.$transaction(async (tx) => {
+                const claimed = await tx.payment.updateMany({
+                    where: { id: existing.id, status: "PENDING", note: existing.note },
+                    data: { status: "CANCELLED", paidAt: null, note: "UPGRADE_CANCELLED:" + existing.note },
+                });
+                if (claimed.count !== 1)
+                    return null;
+                return tx.payment.findUniqueOrThrow({
+                    where: { id: existing.id },
+                    include: { member: true, membership: { include: { package: true } } },
+                });
             });
+            if (!cancelled)
+                return res.status(409).json({ message: "Yêu cầu nâng cấp vừa được xử lý ở một thao tác khác. Hãy tải lại danh sách." });
+            (0, sepay_reconciliation_1.invalidateSePayReconciliationCache)(cancelled.id);
             await safeInvalidatePayments();
+            await safeRecordPaymentActivity({ req, action: "đã hủy yêu cầu nâng cấp gói", entity: "payment", entityId: cancelled.id, targetName: cancelled.member.fullName, branchId: cancelled.branchId, details: "Gói hiện tại của hội viên được giữ nguyên." });
             return res.json({ data: out(cancelled), message: "Đã hủy yêu cầu nâng cấp. Gói hiện tại của hội viên vẫn được giữ nguyên." });
         }
-        const row = await prisma_1.prisma.payment.update({
-            where: { id: existing.id },
-            data: {
-                amount: nextAmount,
-                method: methodMap[String(b.method)] ?? existing.method,
-                status: requestedStatus,
-                paidAt: null,
-            },
-            include: { member: true, membership: { include: { package: true } } },
+        const row = await prisma_1.prisma.$transaction(async (tx) => {
+            const claimed = await tx.payment.updateMany({
+                where: { id: existing.id, status: "PENDING", note: existing.note },
+                data: {
+                    amount: nextAmount,
+                    method: methodMap[String(b.method)] ?? existing.method,
+                    status: requestedStatus,
+                    paidAt: null,
+                },
+            });
+            if (claimed.count !== 1)
+                return null;
+            return tx.payment.findUniqueOrThrow({
+                where: { id: existing.id },
+                include: { member: true, membership: { include: { package: true } } },
+            });
         });
+        if (!row)
+            return res.status(409).json({ message: "Giao dịch vừa được xác nhận hoặc thay đổi ở thao tác khác. Hãy tải lại danh sách." });
+        // Mọi thay đổi trên hóa đơn đều làm mất hiệu lực cache đối soát cũ.
+        (0, sepay_reconciliation_1.invalidateSePayReconciliationCache)(row.id);
         await safeInvalidatePayments();
         await safeRecordPaymentActivity({ req, action: "đã cập nhật giao dịch thanh toán", entity: "payment", entityId: row.id, targetName: row.member.fullName, branchId: row.branchId, details: "Số tiền: " + Number(row.amount).toLocaleString("vi-VN") + " VNĐ; trạng thái: " + statuses[row.status] });
         return res.json({ data: out(row) });
     }
-    catch {
+    catch (error) {
+        const status = error?.status;
+        if (status)
+            return res.status(status).json({ message: error.message });
+        if (error?.code === "P2034")
+            return res.status(409).json({ message: "Giao dịch vừa được xử lý hoặc thay đổi ở một thao tác khác. Vui lòng tải lại." });
         return res.status(500).json({ message: "Không thể cập nhật giao dịch." });
     }
 });
@@ -377,15 +435,26 @@ exports.paymentsRoutes.delete("/", async (req, res) => {
             where: { id: { in: paymentIds }, ...(ids === null ? {} : { branchId: { in: ids } }) },
             include: { member: { select: { fullName: true } } },
         });
-        if (existing.length === 0)
-            return res.status(404).json({ message: "Không tìm thấy giao dịch." });
+        if (existing.length !== paymentIds.length)
+            return res.status(404).json({ message: "Một hoặc nhiều giao dịch không tồn tại hoặc nằm ngoài phạm vi được phép." });
         if (existing.some((payment) => payment.status === "PAID")) {
             return res.status(409).json({ message: "Không thể xóa giao dịch đã thanh toán vì giao dịch này là căn cứ doanh thu và lịch sử kiểm toán." });
         }
         const deletedIds = existing.map((item) => item.id);
-        await prisma_1.prisma.payment.deleteMany({
-            where: { id: { in: deletedIds } },
+        await prisma_1.prisma.$transaction(async (tx) => {
+            const deleted = await tx.payment.deleteMany({
+                where: {
+                    id: { in: deletedIds },
+                    ...(ids === null ? {} : { branchId: { in: ids } }),
+                    status: { not: "PAID" },
+                },
+            });
+            if (deleted.count !== deletedIds.length) {
+                throw Object.assign(new Error("Có giao dịch vừa được xác nhận thanh toán. Không xóa để bảo toàn lịch sử doanh thu."), { status: 409 });
+            }
         });
+        for (const paymentId of deletedIds)
+            (0, sepay_reconciliation_1.invalidateSePayReconciliationCache)(paymentId);
         await safeInvalidatePayments();
         for (const payment of existing) {
             await safeRecordPaymentActivity({ req, action: "đã xóa giao dịch thanh toán", entity: "payment", entityId: payment.id, targetName: payment.member.fullName, branchId: payment.branchId, details: "Số tiền: " + Number(payment.amount).toLocaleString("vi-VN") + " VNĐ" });
@@ -396,6 +465,8 @@ exports.paymentsRoutes.delete("/", async (req, res) => {
         const s = error?.status;
         if (s)
             return res.status(s).json({ message: error.message });
+        if (error?.code === "P2034")
+            return res.status(409).json({ message: "Giao dịch vừa được xác nhận hoặc thay đổi ở thao tác khác. Vui lòng tải lại." });
         console.error("[payments] delete failed", error);
         return res.status(500).json({ message: "Không thể xóa giao dịch." });
     }

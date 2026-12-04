@@ -7,8 +7,19 @@ const password_1 = require("../auth/password");
 const authorization_1 = require("../auth/authorization");
 const permissions_1 = require("../auth/permissions");
 const activity_1 = require("../services/activity");
+const branches_1 = require("../api/branches");
+const auth_1 = require("../validation/auth");
 exports.usersRoutes = (0, express_1.Router)();
 const MANAGED_ROLES = ["SUPER_ADMIN", "STAFF", "MEMBER"];
+// Activity Log là tác vụ hậu commit; lỗi audit không được làm API báo thất bại giả.
+async function safeRecordUserActivity(input) {
+    try {
+        await (0, activity_1.recordActivity)(input);
+    }
+    catch (error) {
+        console.error("[users] activity log failed after committed change", error);
+    }
+}
 const ROLE_LABELS = {
     SUPER_ADMIN: "Quản trị hệ thống",
     STAFF: "Nhân viên",
@@ -133,50 +144,77 @@ exports.usersRoutes.post("/", async (req, res) => {
             return res.status(400).json({ message: "Họ tên, tài khoản và mật khẩu tối thiểu 8 ký tự là bắt buộc." });
         }
         const email = identifier.includes("@") ? identifier.toLowerCase() : null;
-        const phone = email ? null : identifier.replace(/\D/g, "");
-        if (!email && (!phone || phone.length < 9)) {
+        const phone = email ? null : (0, auth_1.normalizePhone)(identifier);
+        if (email && !/^\S+@\S+\.\S+$/.test(email)) {
+            return res.status(400).json({ message: "Email không hợp lệ." });
+        }
+        if (!email && (!phone || !(0, auth_1.isVietnamPhone)(phone))) {
             return res.status(400).json({ message: "Email hoặc số điện thoại không hợp lệ." });
         }
         if (role === "MEMBER" && !memberId) {
             return res.status(400).json({ message: "Tài khoản Hội viên phải được liên kết với một hồ sơ hội viên." });
         }
-        if (memberId) {
-            const member = await prisma_1.prisma.member.findUnique({ where: { id: memberId }, select: { id: true, email: true, phone: true } });
-            if (!member)
-                return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
-            const linked = await prisma_1.prisma.user.findUnique({ where: { memberId }, select: { id: true } });
-            if (linked)
-                return res.status(409).json({ message: "Hồ sơ hội viên này đã có tài khoản đăng nhập." });
-        }
-        const duplicate = await prisma_1.prisma.user.findFirst({
-            where: { OR: [{ email: email ?? undefined }, { phone: phone ?? undefined }] },
-            select: { id: true },
-        });
-        if (duplicate)
-            return res.status(409).json({ message: "Email hoặc số điện thoại đã tồn tại." });
-        const user = await prisma_1.prisma.user.create({
-            data: {
-                fullName,
-                email,
-                phone,
-                passwordHash: await (0, password_1.hashPassword)(password),
-                role,
-                memberId,
-                isActive: true,
-                approvalStatus: "ACTIVE",
-            },
-            select: {
-                id: true, fullName: true, email: true, phone: true, role: true,
-                memberId: true, isActive: true, approvalStatus: true, createdAt: true,
-            },
-        });
-        await (0, activity_1.recordActivity)({ req, action: "đã tạo tài khoản", entity: "user", entityId: user.id, targetName: user.fullName });
+        const branchId = memberId ? await (0, branches_1.getMainBranchId)() : null;
+        const passwordHash = await (0, password_1.hashPassword)(password);
+        const user = await prisma_1.prisma.$transaction(async (tx) => {
+            const existingUsers = await tx.user.findMany({ select: { email: true, phone: true } });
+            const duplicateContact = existingUsers.some((item) => (email && item.email?.trim().toLowerCase() === email) ||
+                (phone && item.phone && (0, auth_1.normalizePhone)(item.phone) === phone));
+            if (duplicateContact)
+                throw Object.assign(new Error("Email hoặc số điện thoại đã tồn tại."), { status: 409 });
+            if (memberId) {
+                const member = await tx.member.findFirst({
+                    where: { id: memberId, branchId: branchId },
+                    select: { id: true, phone: true, email: true },
+                });
+                if (!member)
+                    throw Object.assign(new Error("Không tìm thấy hồ sơ hội viên trong cơ sở hiện tại."), { status: 404 });
+                const linked = await tx.user.findUnique({ where: { memberId }, select: { id: true } });
+                if (linked)
+                    throw Object.assign(new Error("Hồ sơ hội viên này đã có tài khoản đăng nhập."), { status: 409 });
+                if (phone || email) {
+                    const otherMembers = await tx.member.findMany({
+                        where: { branchId: branchId, id: { not: memberId } },
+                        select: { phone: true, email: true },
+                    });
+                    if (otherMembers.some((item) => (phone && (0, auth_1.normalizePhone)(item.phone) === phone) ||
+                        (email && item.email?.trim().toLowerCase() === email))) {
+                        throw Object.assign(new Error("Email hoặc số điện thoại đã thuộc hồ sơ hội viên khác."), { status: 409 });
+                    }
+                }
+                // Tài khoản và hồ sơ phải cùng một thông tin liên hệ ngay từ lúc liên kết.
+                await tx.member.update({
+                    where: { id: memberId },
+                    data: { fullName, ...(email ? { email } : {}), ...(phone ? { phone } : {}) },
+                });
+            }
+            return tx.user.create({
+                data: {
+                    fullName,
+                    email,
+                    phone,
+                    passwordHash,
+                    role,
+                    memberId,
+                    isActive: true,
+                    approvalStatus: "ACTIVE",
+                },
+                select: {
+                    id: true, fullName: true, email: true, phone: true, role: true,
+                    memberId: true, isActive: true, approvalStatus: true, createdAt: true,
+                },
+            });
+        }, { isolationLevel: "Serializable" });
+        await safeRecordUserActivity({ req, action: "đã tạo tài khoản", entity: "user", entityId: user.id, targetName: user.fullName });
         return res.status(201).json({ data: mapUser(user) });
     }
     catch (error) {
         const status = error?.status;
         if (status)
             return res.status(status).json({ message: error.message });
+        if (error?.code === "P2002" || error?.code === "P2034") {
+            return res.status(409).json({ message: "Thông tin tài khoản hoặc liên kết hội viên vừa được sử dụng ở thao tác khác. Vui lòng tải lại." });
+        }
         console.error("[users] create failed", error);
         return res.status(500).json({ message: "Không thể tạo tài khoản." });
     }
@@ -189,26 +227,21 @@ exports.usersRoutes.patch("/", async (req, res) => {
             return res.status(400).json({ message: "Thiếu mã tài khoản." });
         const existing = await prisma_1.prisma.user.findUnique({
             where: { id },
-            select: { id: true, role: true, isActive: true, memberId: true },
+            select: { id: true, fullName: true, email: true, phone: true, role: true, isActive: true, memberId: true },
         });
         if (!existing || !MANAGED_ROLES.includes(existing.role)) {
             return res.status(404).json({ message: "Không tìm thấy tài khoản." });
         }
         const nextRole = req.body?.role === undefined ? managedRole(existing.role) : managedRole(req.body.role);
+        if (!nextRole)
+            return res.status(400).json({ message: "Vai trò tài khoản không hợp lệ." });
         const nextMemberId = req.body?.memberId === undefined
             ? existing.memberId
             : String(req.body.memberId ?? "").trim() || null;
         if (nextRole === "MEMBER" && !nextMemberId) {
             return res.status(400).json({ message: "Tài khoản Hội viên phải được liên kết với hồ sơ hội viên." });
         }
-        if (nextMemberId && nextMemberId !== existing.memberId) {
-            const member = await prisma_1.prisma.member.findUnique({ where: { id: nextMemberId }, select: { id: true } });
-            if (!member)
-                return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
-            const linked = await prisma_1.prisma.user.findFirst({ where: { memberId: nextMemberId, id: { not: id } }, select: { id: true } });
-            if (linked)
-                return res.status(409).json({ message: "Hồ sơ hội viên này đã có tài khoản." });
-        }
+        const mainBranchId = nextMemberId ? await (0, branches_1.getMainBranchId)() : null;
         const data = {};
         if (nextRole)
             data.role = nextRole;
@@ -238,40 +271,82 @@ exports.usersRoutes.patch("/", async (req, res) => {
             if (activeAdmins <= 1)
                 return res.status(400).json({ message: "Phải giữ lại ít nhất một tài khoản quản trị hoạt động." });
         }
-        const user = await prisma_1.prisma.user.update({
-            where: { id },
-            data,
-            select: {
-                id: true, fullName: true, email: true, phone: true, role: true,
-                memberId: true, isActive: true, approvalStatus: true, createdAt: true,
-            },
-        });
-        if (req.body?.approvalStatus === "ACTIVE" || req.body?.approvalStatus === "REJECTED") {
-            await prisma_1.prisma.notification.create({
-                data: {
-                    userId: user.id,
-                    type: req.body.approvalStatus === "ACTIVE" ? "ACCOUNT_APPROVED" : "ACCOUNT_REJECTED",
-                    title: req.body.approvalStatus === "ACTIVE" ? "Tài khoản đã được duyệt" : "Tài khoản chưa được duyệt",
-                    message: req.body.approvalStatus === "ACTIVE"
-                        ? "Tài khoản của bạn đã được quản trị viên phê duyệt. Bạn có thể đăng nhập vào khu vực Hội viên."
-                        : "Tài khoản của bạn chưa được phê duyệt. Vui lòng liên hệ trung tâm để được hỗ trợ.",
-                    entity: "user",
-                    entityId: user.id,
+        const user = await prisma_1.prisma.$transaction(async (tx) => {
+            if (nextRole === "MEMBER" && nextMemberId) {
+                const member = await tx.member.findFirst({
+                    where: { id: nextMemberId, branchId: mainBranchId },
+                    select: { id: true },
+                });
+                if (!member)
+                    throw Object.assign(new Error("Không tìm thấy hồ sơ hội viên trong cơ sở hiện tại."), { status: 404 });
+                const linked = await tx.user.findFirst({
+                    where: { memberId: nextMemberId, id: { not: id } },
+                    select: { id: true },
+                });
+                if (linked)
+                    throw Object.assign(new Error("Hồ sơ hội viên này đã có tài khoản."), { status: 409 });
+                if (existing.phone || existing.email) {
+                    const otherMembers = await tx.member.findMany({
+                        where: { branchId: mainBranchId, id: { not: nextMemberId } },
+                        select: { phone: true, email: true },
+                    });
+                    if (otherMembers.some((item) => (existing.phone && (0, auth_1.normalizePhone)(item.phone) === (0, auth_1.normalizePhone)(existing.phone)) ||
+                        (existing.email && item.email?.trim().toLowerCase() === existing.email.trim().toLowerCase()))) {
+                        throw Object.assign(new Error("Email hoặc số điện thoại tài khoản đã thuộc hồ sơ hội viên khác."), { status: 409 });
+                    }
+                }
+                await tx.member.update({
+                    where: { id: nextMemberId },
+                    data: {
+                        fullName: existing.fullName,
+                        ...(existing.email ? { email: existing.email.trim().toLowerCase() } : {}),
+                        ...(existing.phone ? { phone: (0, auth_1.normalizePhone)(existing.phone) } : {}),
+                    },
+                });
+            }
+            return tx.user.update({
+                where: { id },
+                data,
+                select: {
+                    id: true, fullName: true, email: true, phone: true, role: true,
+                    memberId: true, isActive: true, approvalStatus: true, createdAt: true,
                 },
             });
+        }, { isolationLevel: "Serializable" });
+        if (req.body?.approvalStatus === "ACTIVE" || req.body?.approvalStatus === "REJECTED") {
+            try {
+                await prisma_1.prisma.notification.create({
+                    data: {
+                        userId: user.id,
+                        type: req.body.approvalStatus === "ACTIVE" ? "ACCOUNT_APPROVED" : "ACCOUNT_REJECTED",
+                        title: req.body.approvalStatus === "ACTIVE" ? "Tài khoản đã được duyệt" : "Tài khoản chưa được duyệt",
+                        message: req.body.approvalStatus === "ACTIVE"
+                            ? "Tài khoản của bạn đã được quản trị viên phê duyệt. Bạn có thể đăng nhập vào khu vực Hội viên."
+                            : "Tài khoản của bạn chưa được phê duyệt. Vui lòng liên hệ trung tâm để được hỗ trợ.",
+                        entity: "user",
+                        entityId: user.id,
+                    },
+                });
+            }
+            catch (notificationError) {
+                console.error("[users] account notification failed after update", notificationError);
+            }
         }
         const approvalAction = req.body?.approvalStatus === "ACTIVE"
             ? "đã duyệt tài khoản"
             : req.body?.approvalStatus === "REJECTED"
                 ? "đã từ chối tài khoản"
                 : "đã cập nhật tài khoản";
-        await (0, activity_1.recordActivity)({ req, action: approvalAction, entity: "user", entityId: user.id, targetName: user.fullName });
+        await safeRecordUserActivity({ req, action: approvalAction, entity: "user", entityId: user.id, targetName: user.fullName });
         return res.json({ data: mapUser(user) });
     }
     catch (error) {
         const status = error?.status;
         if (status)
             return res.status(status).json({ message: error.message });
+        if (error?.code === "P2002" || error?.code === "P2034") {
+            return res.status(409).json({ message: "Thông tin tài khoản hoặc liên kết hội viên vừa được sử dụng ở thao tác khác. Vui lòng tải lại." });
+        }
         console.error("[users] update failed", error);
         return res.status(500).json({ message: "Không thể cập nhật tài khoản." });
     }
@@ -293,7 +368,7 @@ exports.usersRoutes.delete("/", async (req, res) => {
                 return res.status(400).json({ message: "Phải giữ lại ít nhất một tài khoản quản trị hoạt động." });
         }
         await prisma_1.prisma.user.update({ where: { id }, data: { isActive: false } });
-        await (0, activity_1.recordActivity)({ req, action: "đã khóa tài khoản", entity: "user", entityId: id });
+        await safeRecordUserActivity({ req, action: "đã khóa tài khoản", entity: "user", entityId: id });
         return res.json({ message: "Đã khóa tài khoản." });
     }
     catch (error) {

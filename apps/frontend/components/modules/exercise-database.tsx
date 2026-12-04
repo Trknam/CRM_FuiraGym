@@ -188,12 +188,40 @@ export function ExerciseDatabase() {
             if (!editing) setEditing(saved);
             const mediaFiles = form.getAll("mediaFiles").filter((value): value is File => value instanceof File && value.size > 0);
             if (mediaFiles.length) {
+                if (form.get("rightsConfirmed") !== "on") {
+                    throw new Error("Hãy xác nhận phòng gym sở hữu hoặc có quyền sử dụng các tệp đã chọn.");
+                }
                 const mediaForm = new FormData();
                 mediaFiles.forEach((file) => mediaForm.append("files", file));
+                mediaForm.append("rightsConfirmed", "true");
                 const uploadResponse = await fetch(`/api/exercises/${saved.id}/media`, { method: "POST", body: mediaForm });
                 const uploadResult = await uploadResponse.json();
                 if (!uploadResponse.ok) throw new Error(uploadResult.message || "Không thể tải ảnh/video lên.");
                 saved = { ...saved, media: uploadResult.data ?? [] };
+                savedExercise = saved;
+            }
+            const externalUrl = String(form.get("externalUrl") ?? "").trim();
+            if (externalUrl) {
+                const externalPayload = {
+                    type: String(form.get("externalType") ?? "VIDEO"),
+                    url: externalUrl,
+                    sourceName: String(form.get("externalSourceName") ?? "").trim(),
+                    sourceUrl: String(form.get("externalSourceUrl") ?? "").trim(),
+                    licenseName: String(form.get("externalLicenseName") ?? "").trim(),
+                    licenseUrl: String(form.get("externalLicenseUrl") ?? "").trim(),
+                    attribution: String(form.get("externalAttribution") ?? "").trim(),
+                };
+                if (!externalPayload.sourceName || !externalPayload.licenseName || !externalPayload.licenseUrl) {
+                    throw new Error("Media bên ngoài cần có tên nguồn, tên giấy phép và đường dẫn giấy phép.");
+                }
+                const externalResponse = await fetch(`/api/exercises/${saved.id}/media/external`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(externalPayload),
+                });
+                const externalResult = await externalResponse.json();
+                if (!externalResponse.ok) throw new Error(externalResult.message || "Không thể thêm media bên ngoài.");
+                saved = { ...saved, media: [...(saved.media ?? []), externalResult.data] };
                 savedExercise = saved;
             }
             setItems((current) =>
@@ -355,90 +383,42 @@ export function ExerciseDatabase() {
                         )}
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <div className="p-4 md:p-5">
                         {loading ? (
                             <div className="p-14 text-center text-sm text-[var(--muted)]">
                                 Đang tải Exercise Database từ PostgreSQL...
                             </div>
                         ) : (
-                            <table className="w-full min-w-[1050px] text-left text-sm">
-                                <thead className="bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
-                                    <tr>
-                                        <th className="px-5 py-3">Bài tập</th>
-                                        <th className="px-5 py-3">Nhóm cơ</th>
-                                        <th className="px-5 py-3">Thiết bị</th>
-                                        <th className="px-5 py-3">Trình độ</th>
-                                        <th className="px-5 py-3">Mô tả</th>
-                                        <th className="px-5 py-3 text-right">Thao tác</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {visible.map((item) => (
-                                        <tr className="table-row" key={item.id}>
-                                            <td className="px-5 py-3.5">
-                                                <div className="font-semibold">{item.name}</div>
-                                                <button type="button" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline" onClick={() => setViewing(item)}>
-                                                    <Eye size={13} /> Xem chi tiết
-                                                </button>
-                                                <div className="mt-0.5 text-[11px] text-[var(--subtle)]">
-                                                    ID: {item.id.slice(0, 10)}...
+                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                                {visible.map((item) => {
+                                    const cover = item.media?.find((media) => media.type === "IMAGE" && (media.rightsStatus === "VERIFIED" || media.rightsStatus === "DECLARED"));
+                                    const mediaCount = item.media?.length ?? 0;
+                                    return (
+                                        <article key={item.id} className="group overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                                            <button type="button" onClick={() => setViewing(item)} className="block w-full text-left" aria-label={`Xem chi tiết ${item.name}`}>
+                                                <div className="relative aspect-[16/10] overflow-hidden bg-[var(--surface-subtle)]">
+                                                    {cover ? <img src={cover.url} alt={`Minh họa ${item.name}`} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]" /> : <div className="flex h-full flex-col items-center justify-center gap-2 text-[var(--subtle)]"><span className="text-3xl">🏋️</span><span className="text-xs">Chưa có ảnh minh họa</span></div>}
+                                                    <span className="absolute left-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white">{item.level}</span>
+                                                    {mediaCount > 0 && <span className="absolute bottom-3 right-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-semibold text-white">{mediaCount} media</span>}
                                                 </div>
-                                            </td>
-                                            <td className="px-5 py-3.5">
-                                                <span className="badge badge-neutral">
-                                                    {item.muscle}
-                                                </span>
-                                            </td>
-                                            <td className="px-5 py-3.5 text-[var(--muted)]">
-                                                {item.equipment || "Không yêu cầu"}
-                                            </td>
-                                            <td className="px-5 py-3.5">
-                                                <span
-                                                    className={
-                                                        item.level === "Beginner"
-                                                            ? "badge badge-success"
-                                                            : item.level === "Intermediate"
-                                                              ? "badge badge-warning"
-                                                              : "badge badge-danger"
-                                                    }
-                                                >
-                                                    {item.level}
-                                                </span>
-                                            </td>
-                                            <td className="max-w-xs px-5 py-3.5 text-xs text-[var(--muted)]">
-                                                <span className="line-clamp-2">
-                                                    {item.description || "Chưa có mô tả"}
-                                                </span>
-                                            </td>
-                                            <td className="px-5 py-3.5">
-                                                <div className="flex justify-end gap-1">
-                                                    <button
-                                                        aria-label="Xem chi tiết bài tập"
-                                                        className="btn btn-secondary !p-2"
-                                                        onClick={() => setViewing(item)}
-                                                    >
-                                                        <Eye size={15} />
-                                                    </button>
-                                                    {can("exercise.update") && <button
-                                                        aria-label="Sửa bài tập"
-                                                        className="btn btn-secondary !p-2"
-                                                        onClick={() => openEdit(item)}
-                                                    >
-                                                        <Pencil size={15} />
-                                                    </button>}
-                                                    {can("exercise.delete") && <button
-                                                        aria-label="Xóa bài tập"
-                                                        className="btn btn-danger !p-2"
-                                                        onClick={() => remove(item.id)}
-                                                    >
-                                                        <Trash2 size={15} />
-                                                    </button>}
+                                                <div className="p-4">
+                                                    <h3 className="line-clamp-1 font-bold text-[var(--foreground)]">{item.name}</h3>
+                                                    <p className="mt-1 line-clamp-1 text-xs text-[var(--muted)]">{item.muscle}</p>
+                                                    <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-5 text-[var(--muted)]">{item.description || "Chưa có mô tả chi tiết cho bài tập này."}</p>
+                                                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                                                        <span className="truncate text-[11px] text-[var(--subtle)]">{item.equipment || "Không yêu cầu thiết bị"}</span>
+                                                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-indigo-600">Chi tiết <Eye size={13} /></span>
+                                                    </div>
                                                 </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                            </button>
+                                            <div className="flex justify-end gap-1 border-t border-[var(--border)] px-3 py-2">
+                                                {can("exercise.update") && <button aria-label={`Sửa ${item.name}`} className="btn btn-secondary !p-2" onClick={() => openEdit(item)}><Pencil size={15} /></button>}
+                                                {can("exercise.delete") && <button aria-label={`Ngừng ${item.name}`} className="btn btn-danger !p-2" onClick={() => remove(item.id)}><Trash2 size={15} /></button>}
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
                         )}
                         {!loading && visible.length === 0 && (
                             <div className="p-14 text-center">
@@ -484,6 +464,12 @@ export function ExerciseDatabase() {
                         </div>
                     )}
                 </section>
+                <p className="mt-4 text-right text-[11px] text-[var(--muted)]">
+                    Exercise data by{" "}
+                    <a href="https://repdb.co" target="_blank" rel="nofollow noreferrer" className="font-semibold underline underline-offset-2">
+                        RepDB (repdb.co)
+                    </a>
+                </p>
             </div>
 
             {open && (
@@ -577,13 +563,49 @@ export function ExerciseDatabase() {
                                 <input name="mediaFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" className="field mt-2" />
                                 <span className="mt-1 block text-xs font-normal text-[var(--muted)]">Tối đa 8 ảnh (10 MB/ảnh) và 2 video (100 MB/video). Có thể chọn nhiều tệp cùng lúc.</span>
                             </label>
+                            <label className="flex items-start gap-2 text-xs font-medium sm:col-span-2">
+                                <input name="rightsConfirmed" type="checkbox" className="mt-0.5" />
+                                <span>Tôi xác nhận phòng gym sở hữu hoặc đã được cấp quyền sử dụng các ảnh/video tự tải lên. Media sẽ được đánh dấu đã khai báo quyền sử dụng.</span>
+                            </label>
+                            <div className="rounded-xl border border-[var(--border)] p-4 sm:col-span-2">
+                                <h3 className="text-sm font-bold">Thêm media từ nguồn bên ngoài</h3>
+                                <p className="mt-1 text-xs text-[var(--muted)]">Chỉ thêm URL HTTPS từ nguồn được cho phép. Media mới sẽ ở trạng thái chưa xác minh cho đến khi Admin duyệt.</p>
+                                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                    <label className="text-xs font-semibold">Loại media<select name="externalType" className="field mt-1.5" defaultValue="VIDEO"><option value="VIDEO">Video</option><option value="IMAGE">Ảnh</option></select></label>
+                                    <label className="text-xs font-semibold">URL media<input name="externalUrl" type="url" className="field mt-1.5" placeholder="https://..." /></label>
+                                    <label className="text-xs font-semibold">Tên nguồn<input name="externalSourceName" className="field mt-1.5" placeholder="Ví dụ: Free Exercise DB / YouTube" /></label>
+                                    <label className="text-xs font-semibold">URL trang nguồn<input name="externalSourceUrl" type="url" className="field mt-1.5" placeholder="https://github.com/..." /></label>
+                                    <label className="text-xs font-semibold">Tên giấy phép<input name="externalLicenseName" className="field mt-1.5" placeholder="Ví dụ: CC BY 4.0" /></label>
+                                    <label className="text-xs font-semibold">URL giấy phép<input name="externalLicenseUrl" type="url" className="field mt-1.5" placeholder="https://creativecommons.org/..." /></label>
+                                    <label className="text-xs font-semibold">Ghi công<input name="externalAttribution" className="field mt-1.5" placeholder="Tác giả / tổ chức / yêu cầu ghi công" /></label>
+                                </div>
+                            </div>
                             {editing?.media?.length ? (
                                 <div className="sm:col-span-2">
                                     <p className="mb-2 text-sm font-semibold">Tệp đã đính kèm</p>
                                     <div className="grid gap-2 sm:grid-cols-2">
                                         {editing.media.map((media) => (
                                             <div key={media.id} className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] p-2 text-xs">
-                                                <span className="min-w-0 truncate">{media.type === "IMAGE" ? "Ảnh" : "Video"}: {media.originalName}</span>
+                                                <div className="min-w-0">
+                                                    <span className="block truncate">{media.type === "IMAGE" ? "Ảnh" : "Video"}: {media.originalName || media.sourceName || media.url}</span>
+                                                    <span className={`mt-1 inline-block text-[10px] ${media.rightsStatus === "VERIFIED" || media.rightsStatus === "DECLARED" ? "text-emerald-700" : "text-amber-700"}`}>{media.rightsStatus === "VERIFIED" ? "Đã xác minh" : media.rightsStatus === "DECLARED" ? "Đã khai báo quyền" : media.rightsStatus === "REJECTED" ? "Bị từ chối" : "Chưa xác minh"}</span>
+                                                </div>
+                                                {can("settings.update") && media.sourceType === "EXTERNAL" && media.rightsStatus !== "VERIFIED" && media.rightsStatus !== "REJECTED" && <button type="button" className="text-emerald-700 hover:underline" onClick={async () => {
+                                                    const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}/verification`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rightsStatus: "VERIFIED" }) });
+                                                    const payload = await response.json();
+                                                    if (!response.ok) { setError(payload.message || "Không thể xác minh media."); return; }
+                                                    const nextMedia = editing.media?.map((entry) => entry.id === media.id ? payload.data : entry) ?? [];
+                                                    setEditing({ ...editing, media: nextMedia });
+                                                    setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
+                                                }}>Duyệt</button>}
+                                                {can("settings.update") && media.sourceType === "EXTERNAL" && media.rightsStatus !== "REJECTED" && <button type="button" className="text-amber-700 hover:underline" onClick={async () => {
+                                                    const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}/verification`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rightsStatus: "REJECTED" }) });
+                                                    const payload = await response.json();
+                                                    if (!response.ok) { setError(payload.message || "Không thể từ chối media."); return; }
+                                                    const nextMedia = editing.media?.map((entry) => entry.id === media.id ? payload.data : entry) ?? [];
+                                                    setEditing({ ...editing, media: nextMedia });
+                                                    setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
+                                                }}>Từ chối</button>}
                                                 <button type="button" className="text-red-600 hover:underline" onClick={async () => {
                                                     const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}`, { method: "DELETE" });
                                                     const payload = await response.json();

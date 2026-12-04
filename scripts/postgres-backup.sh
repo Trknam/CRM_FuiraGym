@@ -8,21 +8,26 @@ echo "[postgres-backup] service started; interval=${INTERVAL}s retention=${RETEN
 while true; do
   timestamp=$(date +%Y-%m-%d_%H-%M-%S)
   target="$BACKUP_DIR/gymcrm_$timestamp.dump"
+  target_tmp="$target.partial"
+  media_target="$BACKUP_DIR/exercise_media_$timestamp.tar.gz"
+  media_tmp="$media_target.partial"
   until pg_isready >/dev/null 2>&1; do sleep 2; done
-  if pg_dump --format=custom --file="$target"; then
-    echo "[postgres-backup] backup completed: $target"
-    media_target="$BACKUP_DIR/exercise_media_$timestamp.tar.gz"
-    if tar -czf "$media_target" -C /exercise-media .; then
+  if pg_dump --format=custom --file="$target_tmp"; then
+    if tar -czf "$media_tmp" -C /exercise-media .; then
+      # Publish both files only after both parts of the same snapshot succeeded.
+      mv "$target_tmp" "$target"
+      mv "$media_tmp" "$media_target"
+      echo "[postgres-backup] PostgreSQL backup completed: $target"
       echo "[postgres-backup] exercise media backup completed: $media_target"
+      find "$BACKUP_DIR" -type f \( -name 'gymcrm_*.dump' -o -name 'exercise_media_*.tar.gz' \) -mtime "+$RETENTION" -delete
     else
-      rm -f "$media_target"
+      rm -f "$target_tmp" "$media_tmp"
       echo "[postgres-backup] exercise media backup failed; retrying in 60s" >&2
       sleep 60
       continue
     fi
-    find "$BACKUP_DIR" -type f \( -name 'gymcrm_*.dump' -o -name 'exercise_media_*.tar.gz' \) -mtime "+$RETENTION" -delete
   else
-    rm -f "$target"
+    rm -f "$target_tmp" "$media_tmp"
     echo "[postgres-backup] backup failed; retrying in 60s" >&2
     sleep 60
     continue

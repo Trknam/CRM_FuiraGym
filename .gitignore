@@ -8,3 +8,4 @@ node_modules/
 .DS_Store
 *.tsbuildinfo
 chatgpt-mcp serve
+data/exercise-catalog/

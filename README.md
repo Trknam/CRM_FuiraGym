@@ -39,3 +39,7 @@ Hiện tại dữ liệu vẫn là mock. PostgreSQL, API, authentication/RBAC v�
 
 chạy lâu thì dùng: start_process tool
 chạy nhanh thì dùng: run_command tool
+
+## Ghi công dữ liệu bài tập
+
+Exercise data by [RepDB](https://repdb.co). Nội dung sử dụng theo [RepDB Free Tier License](https://github.com/RepDB/exercise-dataset/blob/main/LICENSE-DATA.md); chỉ sử dụng trong ứng dụng, không phân phối lại dataset độc lập.

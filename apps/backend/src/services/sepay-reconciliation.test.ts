@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createVietQrUrl, formatSePayTransferContent, getLegacySePayPaymentCode, isMatchingSePayBankAccount, isPotentialSePayManualReviewCandidate, matchesSePayTransaction, normalizeVietQrBankId, parseSePayTransactionDate } from "./sepay-reconciliation";
+import { createVietQrUrl, formatSePayTransferContent, getLegacySePayPaymentCode, isCurrentPendingBankTransferSnapshot, isMatchingSePayBankAccount, isPotentialSePayManualReviewCandidate, matchesSePayTransaction, normalizeVietQrBankId, parseSePayTransactionDate, shouldCachePendingReconciliation } from "./sepay-reconciliation";
 
 const createdAt = new Date("2026-12-03T10:00:00.000Z");
 const transaction = {
@@ -12,6 +12,23 @@ const transaction = {
   transaction_content: "CT DEN: GYMABC123 SEVQR chuyen khoan",
   reference_number: "128T26C041A920H2",
 };
+
+test("chỉ đối soát khi hóa đơn vẫn PENDING và phương thức, số tiền, mã không đổi", () => {
+  const original = { method: "BANK_TRANSFER", amount: 5000, note: "SEPAY_CODE:GYMABC123" };
+  const current = { status: "PENDING", ...original };
+  assert.equal(isCurrentPendingBankTransferSnapshot(current, original), true);
+  assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, status: "PAID" }, original), false);
+  assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, method: "CASH" }, original), false);
+  assert.equal(isCurrentPendingBankTransferSnapshot(current, { ...original, method: "CASH" }), false);
+  assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, amount: 6000 }, original), false);
+  assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, note: "SEPAY_CODE:OTHER" }, original), false);
+});
+
+test("không lưu cache PENDING nếu trạng thái đã đổi hoặc cache generation bị invalidate", () => {
+  assert.equal(shouldCachePendingReconciliation("PENDING", 3, 3), true);
+  assert.equal(shouldCachePendingReconciliation("PAID", 3, 3), false);
+  assert.equal(shouldCachePendingReconciliation("PENDING", 3, 4), false);
+});
 
 test("Nội dung QR mới bắt đầu bằng SEVQR và giữ nguyên mã đối soát", () => {
   assert.equal(formatSePayTransferContent("GYM55490151B9B2"), "SEVQR GYM55490151B9B2");

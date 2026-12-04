@@ -488,12 +488,21 @@ export function MemberPortal() {
                     <input className="field max-w-xs" value={exerciseSearch} onChange={(e) => setExerciseSearch(e.target.value)} placeholder="Tìm bài tập..." />
                 </div>
                 <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-                    {filteredExercises.map((exercise) => <button type="button" key={exercise.id} onClick={() => setSelectedExercise(exercise)} className="overflow-hidden rounded-xl border border-[var(--border)] p-0 text-left transition hover:border-indigo-300 hover:shadow-sm">
-                        {exercise.media?.find((media: any) => media.type === "IMAGE") ? <img src={exercise.media.find((media: any) => media.type === "IMAGE").url} alt={exercise.name} className="aspect-video w-full object-cover" /> : <div className="grid aspect-video place-items-center bg-[var(--surface-subtle)] text-sm text-[var(--muted)]"><Dumbbell size={24} /></div>}
+                    {filteredExercises.map((exercise) => {
+                        const cover = exercise.media?.find((media: any) => media.type === "IMAGE" && (media.rightsStatus === "DECLARED" || media.rightsStatus === "VERIFIED"));
+                        return <button type="button" key={exercise.id} onClick={() => setSelectedExercise(exercise)} className="overflow-hidden rounded-xl border border-[var(--border)] p-0 text-left transition hover:border-indigo-300 hover:shadow-sm">
+                        {cover ? <img src={cover.url} alt={exercise.name} loading="lazy" className="aspect-video w-full object-cover" /> : <div className="grid aspect-video place-items-center bg-[var(--surface-subtle)] text-sm text-[var(--muted)]"><Dumbbell size={24} /></div>}
                         <div className="p-4"><div className="font-semibold">{exercise.name}</div><div className="mt-1 text-xs text-[var(--muted)]">{exercise.muscle} · {exercise.level}</div><div className="mt-2 text-xs text-[var(--muted)]">{exercise.equipment ?? "Không yêu cầu thiết bị"}</div>{exercise.description && <p className="mt-2 line-clamp-3 text-xs text-[var(--muted)]">{exercise.description}</p>}<span className="mt-3 inline-flex text-xs font-semibold text-indigo-600">Xem hướng dẫn →</span></div>
-                    </button>)}
+                    </button>;
+                    })}
                     {filteredExercises.length === 0 && <p className="text-sm text-[var(--muted)]">Không tìm thấy bài tập.</p>}
                 </div>
+                <p className="mt-4 text-right text-[11px] text-[var(--muted)]">
+                    Exercise data by{" "}
+                    <a href="https://repdb.co" target="_blank" rel="nofollow noreferrer" className="font-semibold underline underline-offset-2">
+                        RepDB (repdb.co)
+                    </a>
+                </p>
             </section>
 
             {editingProfile && (

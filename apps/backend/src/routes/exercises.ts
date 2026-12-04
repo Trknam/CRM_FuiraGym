@@ -5,7 +5,26 @@ import { requirePermission } from "../auth/authorization";
 import { cacheDelete, cacheGet, cacheSet } from "../cache/valkey";
 import { cacheKeys } from "../cache/keys";
 import { recordActivity } from "../services/activity";
-import { removeExerciseMediaFile, storeExerciseMedia } from "../services/exercise-media-storage";
+import { removeExerciseMediaFile, storeExerciseMedia, validateExerciseMediaMetadataUrl, validateExternalExerciseMediaUrl } from "../services/exercise-media-storage";
+
+const mediaOut = (item: any) => ({
+  id: item.id,
+  type: item.type,
+  url: item.url,
+  storageKey: item.storageKey,
+  originalName: item.originalName,
+  mimeType: item.mimeType,
+  fileSize: item.fileSize,
+  sortOrder: item.sortOrder,
+  sourceType: item.sourceType,
+  rightsStatus: item.rightsStatus,
+  sourceName: item.sourceName,
+  sourceUrl: item.sourceUrl,
+  licenseName: item.licenseName,
+  licenseUrl: item.licenseUrl,
+  attribution: item.attribution,
+  verifiedAt: item.verifiedAt,
+});
 
 const out = (x: any) => ({
   id: x.id,
@@ -16,15 +35,7 @@ const out = (x: any) => ({
   description: x.description ?? "",
   instructions: x.instructions ?? "",
   safetyNotes: x.safetyNotes ?? "",
-  media: (x.media ?? []).map((item: any) => ({
-    id: item.id,
-    type: item.type,
-    url: item.url,
-    originalName: item.originalName,
-    mimeType: item.mimeType,
-    fileSize: item.fileSize,
-    sortOrder: item.sortOrder,
-  })),
+  media: (x.media ?? []).map(mediaOut),
 });
 
 const mediaInclude = { media: { orderBy: [{ type: "asc" as const }, { sortOrder: "asc" as const }] } };
@@ -48,7 +59,9 @@ async function parseUploadedFiles(req: import("express").Request) {
   const files = form.getAll("files").filter((value): value is File => typeof value !== "string");
   if (!files.length) throw new Error("Hãy chọn ít nhất một ảnh hoặc video.");
   if (files.length > 10) throw new Error("Mỗi lần chỉ được tải tối đa 10 tệp.");
-  return files;
+  const actualTotalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  if (actualTotalBytes > 120 * 1024 * 1024) throw new Error("Tổng dung lượng các tệp phải nhỏ hơn 120 MB.");
+  return { files, form };
 }
 
 exercisesRoutes.get("/", async (req, res) => {
@@ -150,13 +163,17 @@ exercisesRoutes.patch("/", async (req, res) => {
 
 exercisesRoutes.post("/:id/media", async (req, res) => {
   const storedKeys: string[] = [];
+  let databaseInsertSucceeded = false;
   try {
-    await requirePermission(req, "exercise.update");
+    const uploader = await requirePermission(req, "exercise.update");
     const exerciseId = String(req.params.id);
     const exercise = await prisma.exercise.findFirst({ where: { id: exerciseId, isActive: true } });
     if (!exercise) return res.status(404).json({ message: "Không tìm thấy bài tập." });
 
-    const files = await parseUploadedFiles(req);
+    const { files, form } = await parseUploadedFiles(req);
+    if (form.get("rightsConfirmed") !== "true") {
+      return res.status(400).json({ message: "Bạn phải xác nhận có quyền sử dụng ảnh/video trước khi tải lên." });
+    }
     const [imageCount, videoCount] = await Promise.all([
       prisma.exerciseMedia.count({ where: { exerciseId, type: "IMAGE" } }),
       prisma.exerciseMedia.count({ where: { exerciseId, type: "VIDEO" } }),
@@ -167,9 +184,17 @@ exercisesRoutes.post("/:id/media", async (req, res) => {
     if (videoCount + incomingVideos > 2) throw new Error("Mỗi bài tập được đính kèm tối đa 2 video.");
 
     const records = [];
-    for (const [index, file] of files.entries()) {
+    let nextImageOrder = imageCount;
+    let nextVideoOrder = videoCount;
+    const sourceUrl = validateExerciseMediaMetadataUrl(form.get("sourceUrl"), "URL nguồn");
+    const licenseUrl = validateExerciseMediaMetadataUrl(form.get("licenseUrl"), "URL giấy phép");
+    const sourceName = String(form.get("sourceName") ?? "Nội dung do phòng gym cung cấp").trim().slice(0, 255) || "Nội dung do phòng gym cung cấp";
+    const licenseName = String(form.get("licenseName") ?? "").trim().slice(0, 255) || null;
+    const attribution = String(form.get("attribution") ?? "").trim().slice(0, 2000) || null;
+    for (const file of files) {
       const stored = await storeExerciseMedia(file);
       storedKeys.push(stored.storageKey);
+      const sortOrder = stored.type === "IMAGE" ? nextImageOrder++ : nextVideoOrder++;
       records.push({
         exerciseId,
         type: stored.type,
@@ -178,23 +203,104 @@ exercisesRoutes.post("/:id/media", async (req, res) => {
         originalName: file.name.slice(0, 255),
         mimeType: stored.mimeType,
         fileSize: stored.fileSize,
-        sortOrder: stored.type === "IMAGE" ? imageCount + index : videoCount + index,
+        sortOrder,
+        sourceType: "UPLOAD" as const,
+        rightsStatus: "DECLARED" as const,
+        sourceName,
+        sourceUrl,
+        licenseName,
+        licenseUrl,
+        attribution,
+        uploadedById: typeof uploader.id === "string" ? uploader.id : null,
       });
     }
 
     await prisma.exerciseMedia.createMany({ data: records });
+    databaseInsertSucceeded = true;
     const media = await prisma.exerciseMedia.findMany({
       where: { exerciseId },
       orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
     });
     await cacheDelete(cacheKeys.exercises());
     await recordActivity({ req, action: "đã tải ảnh/video hướng dẫn bài tập", entity: "exercise", entityId: exerciseId, targetName: exercise.name });
-    return res.status(201).json({ data: media.map((item) => ({ id: item.id, type: item.type, url: item.url, originalName: item.originalName, mimeType: item.mimeType, fileSize: item.fileSize, sortOrder: item.sortOrder })) });
+    return res.status(201).json({ data: media.map(mediaOut) });
   } catch (error) {
-    await Promise.all(storedKeys.map((key) => removeExerciseMediaFile(key).catch(() => undefined)));
+    if (!databaseInsertSucceeded) await Promise.all(storedKeys.map((key) => removeExerciseMediaFile(key).catch(() => undefined)));
     const status = (error as any)?.status;
     if (status) return res.status(status).json({ message: (error as any).message });
     return res.status(400).json({ message: error instanceof Error ? error.message : "Không thể tải ảnh/video." });
+  }
+});
+
+exercisesRoutes.post("/:id/media/external", async (req, res) => {
+  try {
+    await requirePermission(req, "exercise.update");
+    const exerciseId = String(req.params.id);
+    const exercise = await prisma.exercise.findFirst({ where: { id: exerciseId, isActive: true } });
+    if (!exercise) return res.status(404).json({ message: "Không tìm thấy bài tập." });
+    const type = req.body?.type;
+    if (type !== "IMAGE" && type !== "VIDEO") return res.status(400).json({ message: "Loại media phải là IMAGE hoặc VIDEO." });
+    const url = validateExternalExerciseMediaUrl(req.body?.url, type);
+    const sourceName = String(req.body?.sourceName ?? "").trim().slice(0, 255);
+    const licenseName = String(req.body?.licenseName ?? "").trim().slice(0, 255);
+    const licenseUrl = validateExerciseMediaMetadataUrl(req.body?.licenseUrl, "URL giấy phép");
+    if (!sourceName || !licenseName || !licenseUrl) {
+      return res.status(400).json({ message: "Media bên ngoài bắt buộc có tên nguồn, tên giấy phép và URL giấy phép." });
+    }
+    const [imageCount, videoCount] = await Promise.all([
+      prisma.exerciseMedia.count({ where: { exerciseId, type: "IMAGE" } }),
+      prisma.exerciseMedia.count({ where: { exerciseId, type: "VIDEO" } }),
+    ]);
+    if (type === "IMAGE" && imageCount >= 8) return res.status(400).json({ message: "Mỗi bài tập được đính kèm tối đa 8 ảnh." });
+    if (type === "VIDEO" && videoCount >= 2) return res.status(400).json({ message: "Mỗi bài tập được đính kèm tối đa 2 video." });
+    const row = await prisma.exerciseMedia.create({
+      data: {
+        exerciseId,
+        type,
+        url,
+        sourceType: "EXTERNAL",
+        rightsStatus: "UNVERIFIED",
+        sourceName,
+        sourceUrl: validateExerciseMediaMetadataUrl(req.body?.sourceUrl, "URL nguồn"),
+        licenseName,
+        licenseUrl,
+        attribution: String(req.body?.attribution ?? "").trim().slice(0, 2000) || null,
+        sortOrder: type === "IMAGE" ? imageCount : videoCount,
+      },
+    });
+    await cacheDelete(cacheKeys.exercises());
+    await recordActivity({ req, action: "đã thêm media ngoài cho bài tập", entity: "exercise", entityId: exerciseId, targetName: exercise.name });
+    return res.status(201).json({ data: mediaOut(row) });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    return res.status(400).json({ message: error instanceof Error ? error.message : "Không thể thêm media bên ngoài." });
+  }
+});
+
+exercisesRoutes.patch("/:id/media/:mediaId/verification", async (req, res) => {
+  try {
+    // settings.update is SUPER_ADMIN-only in the current permission matrix.
+    await requirePermission(req, "settings.update");
+    const status = req.body?.rightsStatus;
+    if (status !== "VERIFIED" && status !== "REJECTED") {
+      return res.status(400).json({ message: "Trạng thái xác minh phải là VERIFIED hoặc REJECTED." });
+    }
+    const existing = await prisma.exerciseMedia.findFirst({
+      where: { id: String(req.params.mediaId), exerciseId: String(req.params.id), sourceType: "EXTERNAL" },
+    });
+    if (!existing) return res.status(404).json({ message: "Không tìm thấy media bên ngoài." });
+    const row = await prisma.exerciseMedia.update({
+      where: { id: existing.id },
+      data: { rightsStatus: status, verifiedAt: status === "VERIFIED" ? new Date() : null },
+    });
+    await cacheDelete(cacheKeys.exercises());
+    await recordActivity({ req, action: status === "VERIFIED" ? "đã xác minh quyền media" : "đã từ chối media", entity: "exercise", entityId: existing.exerciseId, targetName: existing.sourceName ?? existing.url });
+    return res.json({ data: mediaOut(row) });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    return res.status(500).json({ message: "Không thể cập nhật trạng thái xác minh media." });
   }
 });
 
@@ -206,7 +312,7 @@ exercisesRoutes.delete("/:id/media/:mediaId", async (req, res) => {
     });
     if (!media) return res.status(404).json({ message: "Không tìm thấy tệp đính kèm." });
     await prisma.exerciseMedia.delete({ where: { id: media.id } });
-    await removeExerciseMediaFile(media.storageKey);
+    if (media.sourceType === "UPLOAD" && media.storageKey) await removeExerciseMediaFile(media.storageKey);
     await cacheDelete(cacheKeys.exercises());
     return res.json({ message: "Đã xóa tệp đính kèm." });
   } catch (error) {
