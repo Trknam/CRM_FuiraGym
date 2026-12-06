@@ -36,9 +36,10 @@ const DEFAULT_VIDEO_MEDIA_HOSTS = [
   "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
   "youtube-nocookie.com", "www.youtube-nocookie.com",
   "vimeo.com", "www.vimeo.com", "player.vimeo.com",
+  "commons.wikimedia.org", "upload.wikimedia.org",
 ];
-// Free Exercise DB static image assets are served from GitHub's raw content host.
-const DEFAULT_IMAGE_MEDIA_HOSTS = ["raw.githubusercontent.com"];
+// Free Exercise DB static images use GitHub raw; Wikimedia Commons serves file pages and media files.
+const DEFAULT_IMAGE_MEDIA_HOSTS = ["raw.githubusercontent.com", "commons.wikimedia.org", "upload.wikimedia.org"];
 
 function isPrivateOrLocalHost(hostname: string) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");

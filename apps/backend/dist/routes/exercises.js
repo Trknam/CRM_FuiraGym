@@ -321,6 +321,47 @@ exports.exercisesRoutes.patch("/:id/media/:mediaId/verification", async (req, re
         return res.status(500).json({ message: "Không thể cập nhật trạng thái xác minh media." });
     }
 });
+exports.exercisesRoutes.patch("/:id/media/:mediaId", async (req, res) => {
+    try {
+        await (0, authorization_1.requirePermission)(req, "exercise.update");
+        const existing = await prisma_1.prisma.exerciseMedia.findFirst({
+            where: { id: String(req.params.mediaId), exerciseId: String(req.params.id) },
+        });
+        if (!existing)
+            return res.status(404).json({ message: "Không tìm thấy tệp đính kèm." });
+        const sourceName = String(req.body?.sourceName ?? "").trim().slice(0, 255);
+        const sourceUrl = (0, exercise_media_storage_1.validateExerciseMediaMetadataUrl)(req.body?.sourceUrl, "URL nguồn");
+        const licenseName = String(req.body?.licenseName ?? "").trim().slice(0, 255) || null;
+        const licenseUrl = (0, exercise_media_storage_1.validateExerciseMediaMetadataUrl)(req.body?.licenseUrl, "URL giấy phép");
+        const attribution = String(req.body?.attribution ?? "").trim().slice(0, 2000) || null;
+        if (existing.sourceType === "EXTERNAL" && (!sourceName || !licenseName || !licenseUrl)) {
+            return res.status(400).json({ message: "Media bên ngoài bắt buộc có tên nguồn, tên giấy phép và URL giấy phép." });
+        }
+        const rightsMetadataChanged = existing.sourceType === "EXTERNAL" && (existing.sourceName !== sourceName || existing.sourceUrl !== sourceUrl ||
+            existing.licenseName !== licenseName || existing.licenseUrl !== licenseUrl ||
+            existing.attribution !== attribution);
+        const row = await prisma_1.prisma.exerciseMedia.update({
+            where: { id: existing.id },
+            data: {
+                sourceName: sourceName || existing.sourceName,
+                sourceUrl,
+                licenseName,
+                licenseUrl,
+                attribution,
+                ...(rightsMetadataChanged ? { rightsStatus: "UNVERIFIED", verifiedAt: null } : {}),
+            },
+        });
+        await (0, valkey_1.cacheDelete)(keys_1.cacheKeys.exercises());
+        await (0, activity_1.recordActivity)({ req, action: "đã cập nhật nguồn và giấy phép media", entity: "exercise", entityId: existing.exerciseId, targetName: row.sourceName ?? row.url });
+        return res.json({ data: mediaOut(row) });
+    }
+    catch (error) {
+        const status = error?.status;
+        if (status)
+            return res.status(status).json({ message: error.message });
+        return res.status(500).json({ message: "Không thể cập nhật thông tin nguồn/giấy phép media." });
+    }
+});
 exports.exercisesRoutes.delete("/:id/media/:mediaId", async (req, res) => {
     try {
         await (0, authorization_1.requirePermission)(req, "exercise.update");

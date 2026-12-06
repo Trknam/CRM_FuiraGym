@@ -40,6 +40,9 @@ export function ExerciseDetailDialog({
     const images = exercise.media?.filter((item) => item.type === "IMAGE") ?? [];
     const videos = exercise.media?.filter((item) => item.type === "VIDEO") ?? [];
     const isVerified = (item: ExerciseMediaItem) => item.rightsStatus === "DECLARED" || item.rightsStatus === "VERIFIED";
+    const rightsMessage = (item: ExerciseMediaItem, label: string) => item.rightsStatus === "REJECTED"
+        ? `${label} đã bị Admin từ chối quyền sử dụng.`
+        : `${label} đang chờ Admin xác minh quyền sử dụng.`;
     const getVideoEmbedUrl = (rawUrl: string) => {
         try {
             const parsed = new URL(rawUrl);
@@ -57,6 +60,28 @@ export function ExerciseDetailDialog({
                 const id = parsed.pathname.split("/").filter(Boolean)[0];
                 return id && /^\d+$/.test(id) ? `https://player.vimeo.com/video/${id}` : null;
             }
+            return null;
+        } catch {
+            return null;
+        }
+    };
+    const getDirectVideoUrl = (rawUrl: string) => {
+        try {
+            const parsed = new URL(rawUrl);
+            if (parsed.protocol !== "https:") return null;
+            if (parsed.hostname === "commons.wikimedia.org") {
+                const filePage = parsed.pathname.match(/^\/wiki\/File:(.+)$/i);
+                if (filePage) {
+                    const fileName = decodeURIComponent(filePage[1]);
+                    if (!/\.(webm|ogv|ogg|mpg|mpeg)$/i.test(fileName)) return null;
+                    return `https://commons.wikimedia.org/wiki/Special:Redirect/file/${encodeURIComponent(fileName)}`;
+                }
+                if (/^\/wiki\/Special:(FilePath|Redirect\/file)\//i.test(parsed.pathname) && /\.(webm|ogv|ogg|mpg|mpeg)(?:$|\/)/i.test(parsed.pathname)) {
+                    return rawUrl;
+                }
+            }
+            if (parsed.hostname === "upload.wikimedia.org" && /\.(webm|ogv|ogg|mpg|mpeg)$/i.test(parsed.pathname)) return rawUrl;
+            if (/\.(mp4|webm|mov|ogv|ogg|mpg|mpeg)$/i.test(parsed.pathname)) return rawUrl;
             return null;
         } catch {
             return null;
@@ -97,7 +122,7 @@ export function ExerciseDetailDialog({
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             {images.map((item) => (
                                 <figure key={item.id} className="overflow-hidden rounded-xl border border-slate-200">
-                                    {isVerified(item) ? <img src={item.url} alt={exercise.name} loading="lazy" className="aspect-video w-full object-cover" /> : <div className="flex aspect-video items-center justify-center bg-slate-50 p-4 text-center text-xs text-amber-700">Ảnh đang chờ xác minh quyền sử dụng</div>}
+                                    {isVerified(item) ? <img src={item.url} alt={exercise.name} loading="lazy" className="aspect-video w-full object-cover" /> : <div className={`flex aspect-video items-center justify-center p-4 text-center text-xs ${item.rightsStatus === "REJECTED" ? "bg-red-50 text-red-700" : "bg-slate-50 text-amber-700"}`}>{rightsMessage(item, "Ảnh")}</div>}
                                     <figcaption className="space-y-1 px-3 py-2 text-xs text-slate-500">
                                         <span className="block truncate">{item.originalName || item.sourceName || "Ảnh minh họa"}</span>
                                         {item.sourceName && <span className="block">Nguồn: {item.sourceName}</span>}
@@ -122,13 +147,13 @@ export function ExerciseDetailDialog({
                                     {isVerified(item) ? (
                                         item.sourceType === "EXTERNAL" && getVideoEmbedUrl(item.url) ? (
                                             <iframe title={`Video hướng dẫn ${exercise.name}`} src={getVideoEmbedUrl(item.url) ?? undefined} className="aspect-video w-full bg-black" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
-                                        ) : item.sourceType === "EXTERNAL" && !/\.(mp4|webm|mov)(\?|$)/i.test(item.url) ? (
-                                            <div className="flex aspect-video items-center justify-center bg-slate-50 p-4 text-center text-sm text-slate-600">Nguồn video bên ngoài không hỗ trợ nhúng trực tiếp.</div>
+                                        ) : item.sourceType === "EXTERNAL" ? (
+                                            getDirectVideoUrl(item.url) ? <video controls preload="metadata" className="aspect-video w-full bg-black" src={getDirectVideoUrl(item.url) ?? undefined} /> : <div className="flex aspect-video items-center justify-center bg-slate-50 p-4 text-center text-sm text-slate-600">Nguồn video bên ngoài không hỗ trợ nhúng trực tiếp.</div>
                                         ) : (
                                             <video controls preload="metadata" className="aspect-video w-full bg-black" src={item.url} />
                                         )
                                     ) : (
-                                        <div className="flex aspect-video items-center justify-center bg-amber-50 p-4 text-center text-sm text-amber-800">Video đang chờ Admin xác minh quyền sử dụng.</div>
+                                        <div className={`flex aspect-video items-center justify-center p-4 text-center text-sm ${item.rightsStatus === "REJECTED" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>{rightsMessage(item, "Video")}</div>
                                     )}
                                     <div className="space-y-1 px-3 py-2 text-xs text-slate-500">
                                         <p className="truncate">{item.originalName || item.sourceName || "Video hướng dẫn"}</p>

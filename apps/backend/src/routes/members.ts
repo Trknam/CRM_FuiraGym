@@ -7,6 +7,7 @@ import { defaultBranchId } from "../api/branches";
 import { recordActivity } from "../services/activity";
 import { sendMemberBrandedEmail, sendMemberPausedEmail } from "../services/email";
 import { syncMemberLifecycle } from "../services/member-lifecycle";
+import { extractPaymentCode, resolvePaymentPackageName } from "../services/member-payment-history";
 import { isVietnamPhone, normalizePhone, parseDateOnly, phoneSearchVariants } from "../validation/auth";
 
 export const membersRoutes = Router();
@@ -212,7 +213,11 @@ membersRoutes.get("/:id", async (req, res) => {
         },
         account: member.user,
         memberships: member.memberships,
-        payments: member.payments,
+        payments: member.payments.map((payment) => ({
+          ...payment,
+          packageName: resolvePaymentPackageName(payment, member.memberships),
+          paymentCode: extractPaymentCode(payment.note),
+        })),
         checkIns: member.checkIns,
       },
     });

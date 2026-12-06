@@ -5,6 +5,7 @@ import { recordActivity } from "../services/activity";
 import { cacheDelete } from "../cache/valkey";
 import { cacheKeys } from "../cache/keys";
 import { isVietnamPhone, normalizePhone, parseDateOnly } from "../validation/auth";
+import { extractPaymentCode, resolvePaymentPackageName } from "../services/member-payment-history";
 import { assertSePayReceivingAccount, createSePayPaymentCode, createVietQrUrl, formatSePayTransferContent, normalizeVietQrBankId, reconcileSePayPayment } from "../services/sepay-reconciliation";
 
 export const memberPortalRoutes = Router();
@@ -56,26 +57,12 @@ async function loadPortalData(memberId: string) {
     [...member.memberships].sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ??
     null;
 
-  // Giao dịch được tạo thủ công trước đây có thể chưa lưu membershipId.
-  // Chỉ suy ra tên gói khi số tiền và khoảng thời gian xác định duy nhất một gói.
-  const payments = member.payments.map((payment) => {
-    const linkedPackageName = payment.membership?.package?.name;
-    if (linkedPackageName) return { ...payment, packageName: linkedPackageName };
-
-    const paymentTime = payment.paidAt ?? payment.createdAt;
-    const matchingMemberships = member.memberships.filter((membership) =>
-      Number(membership.price) === Number(payment.amount) &&
-      membership.startDate <= paymentTime &&
-      membership.endDate >= paymentTime,
-    );
-    const inferredMembership = matchingMemberships.length === 1
-      ? matchingMemberships[0]
-      : activeMembership && Number(activeMembership.price) === Number(payment.amount)
-        ? activeMembership
-        : null;
-
-    return { ...payment, packageName: inferredMembership?.package?.name ?? null };
-  });
+  // Không đoán tên gói khi hóa đơn cũ thiếu membershipId và không khớp duy nhất.
+  const payments = member.payments.map((payment) => ({
+    ...payment,
+    packageName: resolvePaymentPackageName(payment, member.memberships),
+    paymentCode: extractPaymentCode(payment.note),
+  }));
 
   const trainers = await prisma.trainer.findMany({
     where: { branchId: member.branchId, isActive: true },
@@ -118,7 +105,6 @@ async function loadPortalData(memberId: string) {
         },
       },
     },
-    take: 100,
   });
 
   return {
@@ -417,7 +403,14 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
     let payment = existingPending;
     if (payment?.expiresAt && payment.expiresAt <= new Date()) {
       await prisma.payment.updateMany({
-        where: { id: payment.id, status: "PENDING" },
+        // Giữ phạm vi sở hữu hội viên/cơ sở ngay cả ở câu UPDATE có điều kiện,
+        // không chỉ dựa vào lần SELECT trước đó.
+        where: {
+          id: payment.id,
+          memberId: member.id,
+          branchId: member.branchId,
+          status: "PENDING",
+        },
         data: { status: "CANCELLED" },
       });
       payment = null;

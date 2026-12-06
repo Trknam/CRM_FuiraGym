@@ -67,6 +67,14 @@ function membershipLabel(status: string | undefined) {
     return "Chưa có gói";
 }
 
+function normalizeExerciseSearch(value: unknown) {
+    return String(value ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/đ/g, "d");
+}
+
 export function MemberPortal() {
     const [data, setData] = useState<PortalData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -109,13 +117,14 @@ export function MemberPortal() {
     }, [data?.membership?.endDate]);
 
     const filteredExercises = useMemo(() => {
-        const query = exerciseSearch.trim().toLowerCase();
-        if (!query) return data?.exercises.slice(0, 16) ?? [];
-        return (data?.exercises ?? []).filter((item) =>
+        const query = normalizeExerciseSearch(exerciseSearch.trim());
+        const exercises = data?.exercises ?? [];
+        if (!query) return exercises;
+        return exercises.filter((item) =>
             [item.name, item.muscle, item.level, item.equipment].some((value) =>
-                String(value ?? "").toLowerCase().includes(query),
+                normalizeExerciseSearch(value).includes(query),
             ),
-        ).slice(0, 24);
+        );
     }, [data?.exercises, exerciseSearch]);
 
     async function requestRenewal() {
@@ -440,9 +449,9 @@ export function MemberPortal() {
 
                 <section id="payments" className="card scroll-mt-6 overflow-hidden">
                     <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử thanh toán</h2><p className="mt-1 text-sm text-[var(--muted)]">Xem chi tiết từng khoản và mở lại mã QR cho khoản chuyển khoản đang chờ.</p></div>
-                    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Gói tập</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3">Thao tác</th></tr></thead><tbody>
-                        {data.payments.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{formatDate(item.paidAt ?? item.createdAt)}</td><td className="px-5 py-3">{item.packageName ?? item.membership?.package?.name ?? "—"}</td><td className="px-5 py-3 font-medium">{formatMoney(item.amount)}</td><td className="px-5 py-3">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</td><td className="px-5 py-3"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span></td><td className="px-5 py-3">{item.status === "PENDING" && item.method === "BANK_TRANSFER" ? <button className="btn btn-primary whitespace-nowrap" disabled={renewing} onClick={() => void openPaymentCheckout(item)}><CreditCard size={15} /> Xem mã QR / Thanh toán</button> : <span className="text-xs text-[var(--muted)]">—</span>}</td></tr>)}
-                        {data.payments.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có giao dịch.</td></tr>}
+                    <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Gói tập</th><th className="px-5 py-3">Mã thanh toán</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3">Thao tác</th></tr></thead><tbody>
+                        {data.payments.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{formatDate(item.paidAt ?? item.createdAt)}</td><td className="px-5 py-3">{item.packageName ?? item.membership?.package?.name ?? "Chưa xác định"}</td><td className="px-5 py-3 font-mono text-xs">{item.paymentCode ?? (item.method === "BANK_TRANSFER" ? "Chưa có mã" : "Không áp dụng")}</td><td className="px-5 py-3 font-medium">{formatMoney(item.amount)}</td><td className="px-5 py-3">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</td><td className="px-5 py-3"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span></td><td className="px-5 py-3">{item.status === "PENDING" && item.method === "BANK_TRANSFER" ? <button className="btn btn-primary whitespace-nowrap" disabled={renewing} onClick={() => void openPaymentCheckout(item)}><CreditCard size={15} /> Xem mã QR / Thanh toán</button> : <span className="text-xs text-[var(--muted)]">Không có thao tác</span>}</td></tr>)}
+                        {data.payments.length === 0 && <tr><td colSpan={7} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có giao dịch.</td></tr>}
                     </tbody></table></div>
                     
                 </section>
@@ -484,7 +493,7 @@ export function MemberPortal() {
 
             <section id="exercises" className="card scroll-mt-6 p-6">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div><div className="flex items-center gap-2"><Dumbbell size={18} /><h2 className="text-lg font-bold">Exercise Database</h2></div><p className="mt-1 text-sm text-[var(--muted)]">Tra cứu bài tập phù hợp với mục tiêu và trình độ.</p></div>
+                    <div><div className="flex items-center gap-2"><Dumbbell size={18} /><h2 className="text-lg font-bold">Exercise Database</h2></div><p className="mt-1 text-sm text-[var(--muted)]">Tra cứu toàn bộ {data.exercises.length} bài tập theo tên, nhóm cơ, trình độ hoặc thiết bị.</p></div>
                     <input className="field max-w-xs" value={exerciseSearch} onChange={(e) => setExerciseSearch(e.target.value)} placeholder="Tìm bài tập..." />
                 </div>
                 <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">

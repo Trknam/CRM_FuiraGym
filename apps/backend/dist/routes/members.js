@@ -10,6 +10,7 @@ const branches_1 = require("../api/branches");
 const activity_1 = require("../services/activity");
 const email_1 = require("../services/email");
 const member_lifecycle_1 = require("../services/member-lifecycle");
+const member_payment_history_1 = require("../services/member-payment-history");
 const auth_1 = require("../validation/auth");
 exports.membersRoutes = (0, express_1.Router)();
 function mapMember(member) {
@@ -213,7 +214,11 @@ exports.membersRoutes.get("/:id", async (req, res) => {
                 },
                 account: member.user,
                 memberships: member.memberships,
-                payments: member.payments,
+                payments: member.payments.map((payment) => ({
+                    ...payment,
+                    packageName: (0, member_payment_history_1.resolvePaymentPackageName)(payment, member.memberships),
+                    paymentCode: (0, member_payment_history_1.extractPaymentCode)(payment.note),
+                })),
                 checkIns: member.checkIns,
             },
         });

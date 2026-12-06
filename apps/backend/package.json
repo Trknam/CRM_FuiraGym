@@ -6,7 +6,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test:unit": "tsx --test src/services/workout-rules.test.ts src/services/exercise-media-storage.test.ts src/services/sepay-reconciliation.test.ts src/services/upgrade-payment.test.ts src/auth/permissions.test.ts src/validation/auth.test.ts",
+    "test:unit": "tsx --test src/services/workout-rules.test.ts src/services/exercise-media-storage.test.ts src/services/sepay-reconciliation.test.ts src/services/upgrade-payment.test.ts src/services/member-payment-history.test.ts src/auth/permissions.test.ts src/validation/auth.test.ts",
     "cloudflare:deploy": "prisma generate && wrangler deploy --config wrangler.jsonc",
     "cloudflare:dev": "prisma generate && wrangler dev --config wrangler.jsonc",
     "db:seed": "node prisma/seed.js",

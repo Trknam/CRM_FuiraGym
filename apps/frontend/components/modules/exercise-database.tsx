@@ -14,7 +14,7 @@ import {
     X,
 } from "lucide-react";
 import { PageTitle } from "@/components/ui/page-title";
-import { ExerciseDetailDialog, type ExerciseDetail } from "@/components/modules/exercise-detail-dialog";
+import { ExerciseDetailDialog, type ExerciseDetail, type ExerciseMediaItem } from "@/components/modules/exercise-detail-dialog";
 import { useAuth } from "@/components/auth/auth-context";
 
 type Exercise = ExerciseDetail;
@@ -46,6 +46,7 @@ export function ExerciseDatabase() {
     const [open, setOpen] = useState(false);
     const [showFilters, setShowFilters] = useState(true);
     const [viewing, setViewing] = useState<Exercise | null>(null);
+    const [mediaEditing, setMediaEditing] = useState<{ exerciseId: string; media: ExerciseMediaItem; exerciseName: string } | null>(null);
 
     async function loadItems() {
         setLoading(true);
@@ -240,6 +241,82 @@ export function ExerciseDatabase() {
                     : [recovered, ...current]);
             }
             setError(err instanceof Error ? err.message : "Không thể lưu bài tập.");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function saveMediaMetadata(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!mediaEditing) return;
+        const form = new FormData(event.currentTarget);
+        const payload = {
+            sourceName: String(form.get("sourceName") ?? "").trim(),
+            sourceUrl: String(form.get("sourceUrl") ?? "").trim(),
+            licenseName: String(form.get("licenseName") ?? "").trim(),
+            licenseUrl: String(form.get("licenseUrl") ?? "").trim(),
+            attribution: String(form.get("attribution") ?? "").trim(),
+        };
+        setSaving(true);
+        setError("");
+        try {
+            const response = await fetch(`/api/exercises/${mediaEditing.exerciseId}/media/${mediaEditing.media.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message || "Không thể cập nhật nguồn/giấy phép media.");
+            const updated = result.data as ExerciseMediaItem;
+            setItems((current) => current.map((exercise) => exercise.id === mediaEditing.exerciseId
+                ? { ...exercise, media: exercise.media?.map((item) => item.id === updated.id ? updated : item) }
+                : exercise));
+            setEditing((current) => current?.id === mediaEditing.exerciseId
+                ? { ...current, media: current.media?.map((item) => item.id === updated.id ? updated : item) }
+                : current);
+            setMediaEditing(null);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể cập nhật nguồn/giấy phép media.");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function setExternalMediaRights(media: ExerciseMediaItem, rightsStatus: "VERIFIED" | "REJECTED") {
+        if (!editing) return;
+        setSaving(true);
+        setError("");
+        try {
+            const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}/verification`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rightsStatus }),
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || "Không thể cập nhật trạng thái quyền media.");
+            const nextMedia = editing.media?.map((entry) => entry.id === media.id ? payload.data : entry) ?? [];
+            setEditing({ ...editing, media: nextMedia });
+            setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể cập nhật trạng thái quyền media.");
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    async function deleteMedia(media: ExerciseMediaItem) {
+        if (!editing || !window.confirm("Xóa media này khỏi bài tập? Thao tác không thể hoàn tác.")) return;
+        setSaving(true);
+        setError("");
+        try {
+            const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}`, { method: "DELETE" });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || "Không thể xóa tệp.");
+            const nextMedia = editing.media?.filter((entry) => entry.id !== media.id) ?? [];
+            setEditing({ ...editing, media: nextMedia });
+            setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể xóa tệp.");
         } finally {
             setSaving(false);
         }
@@ -590,30 +667,10 @@ export function ExerciseDatabase() {
                                                     <span className="block truncate">{media.type === "IMAGE" ? "Ảnh" : "Video"}: {media.originalName || media.sourceName || media.url}</span>
                                                     <span className={`mt-1 inline-block text-[10px] ${media.rightsStatus === "VERIFIED" || media.rightsStatus === "DECLARED" ? "text-emerald-700" : "text-amber-700"}`}>{media.rightsStatus === "VERIFIED" ? "Đã xác minh" : media.rightsStatus === "DECLARED" ? "Đã khai báo quyền" : media.rightsStatus === "REJECTED" ? "Bị từ chối" : "Chưa xác minh"}</span>
                                                 </div>
-                                                {can("settings.update") && media.sourceType === "EXTERNAL" && media.rightsStatus !== "VERIFIED" && media.rightsStatus !== "REJECTED" && <button type="button" className="text-emerald-700 hover:underline" onClick={async () => {
-                                                    const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}/verification`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rightsStatus: "VERIFIED" }) });
-                                                    const payload = await response.json();
-                                                    if (!response.ok) { setError(payload.message || "Không thể xác minh media."); return; }
-                                                    const nextMedia = editing.media?.map((entry) => entry.id === media.id ? payload.data : entry) ?? [];
-                                                    setEditing({ ...editing, media: nextMedia });
-                                                    setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
-                                                }}>Duyệt</button>}
-                                                {can("settings.update") && media.sourceType === "EXTERNAL" && media.rightsStatus !== "REJECTED" && <button type="button" className="text-amber-700 hover:underline" onClick={async () => {
-                                                    const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}/verification`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rightsStatus: "REJECTED" }) });
-                                                    const payload = await response.json();
-                                                    if (!response.ok) { setError(payload.message || "Không thể từ chối media."); return; }
-                                                    const nextMedia = editing.media?.map((entry) => entry.id === media.id ? payload.data : entry) ?? [];
-                                                    setEditing({ ...editing, media: nextMedia });
-                                                    setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
-                                                }}>Từ chối</button>}
-                                                <button type="button" className="text-red-600 hover:underline" onClick={async () => {
-                                                    const response = await fetch(`/api/exercises/${editing.id}/media/${media.id}`, { method: "DELETE" });
-                                                    const payload = await response.json();
-                                                    if (!response.ok) { setError(payload.message || "Không thể xóa tệp."); return; }
-                                                    const nextMedia = editing.media?.filter((entry) => entry.id !== media.id) ?? [];
-                                                    setEditing({ ...editing, media: nextMedia });
-                                                    setItems((current) => current.map((entry) => entry.id === editing.id ? { ...entry, media: nextMedia } : entry));
-                                                }}>Xóa</button>
+                                                <button type="button" className="text-indigo-700 hover:underline" onClick={() => setMediaEditing({ exerciseId: editing.id, exerciseName: editing.name, media })}>Sửa nguồn</button>
+                                                {can("settings.update") && media.sourceType === "EXTERNAL" && media.rightsStatus !== "VERIFIED" && <button type="button" disabled={saving} className="text-emerald-700 hover:underline disabled:opacity-50" onClick={() => void setExternalMediaRights(media, "VERIFIED")}>Duyệt</button>}
+                                                {can("settings.update") && media.sourceType === "EXTERNAL" && media.rightsStatus !== "REJECTED" && <button type="button" disabled={saving} className="text-amber-700 hover:underline disabled:opacity-50" onClick={() => void setExternalMediaRights(media, "REJECTED")}>Từ chối</button>}
+                                                <button type="button" disabled={saving} className="text-red-600 hover:underline disabled:opacity-50" onClick={() => void deleteMedia(media)}>Xóa</button>
                                             </div>
                                         ))}
                                     </div>
@@ -632,6 +689,29 @@ export function ExerciseDatabase() {
                                 {saving ? "Đang lưu..." : editing ? "Lưu thay đổi" : "Thêm bài tập"}
                             </button>
                         </div>
+                    </form>
+                </div>
+            )}
+            {mediaEditing && (
+                <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/50 p-4" onMouseDown={(event) => event.target === event.currentTarget && setMediaEditing(null)}>
+                    <form onSubmit={saveMediaMetadata} className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl">
+                        <div className="mb-4 flex items-start justify-between gap-3">
+                            <div>
+                                <h2 className="text-lg font-bold">Sửa nguồn và giấy phép media</h2>
+                                <p className="mt-1 text-xs text-slate-500">{mediaEditing.exerciseName} · {mediaEditing.media.originalName || mediaEditing.media.sourceName || mediaEditing.media.url}</p>
+                            </div>
+                            <button type="button" className="btn btn-secondary !p-2" onClick={() => setMediaEditing(null)}><X size={16} /></button>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="text-sm font-semibold">Tên nguồn<input name="sourceName" required maxLength={255} defaultValue={mediaEditing.media.sourceName ?? ""} className="field mt-1.5" /></label>
+                            <label className="text-sm font-semibold">URL trang nguồn<input name="sourceUrl" type="url" defaultValue={mediaEditing.media.sourceUrl ?? ""} className="field mt-1.5" /></label>
+                            <label className="text-sm font-semibold">Tên giấy phép<input name="licenseName" required={mediaEditing.media.sourceType === "EXTERNAL"} maxLength={255} defaultValue={mediaEditing.media.licenseName ?? ""} className="field mt-1.5" /></label>
+                            <label className="text-sm font-semibold">URL giấy phép<input name="licenseUrl" type="url" required={mediaEditing.media.sourceType === "EXTERNAL"} defaultValue={mediaEditing.media.licenseUrl ?? ""} className="field mt-1.5" /></label>
+                            <label className="text-sm font-semibold sm:col-span-2">Ghi công<input name="attribution" maxLength={2000} defaultValue={mediaEditing.media.attribution ?? ""} className="field mt-1.5" /></label>
+                        </div>
+                        {mediaEditing.media.sourceType === "EXTERNAL" && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Nếu thay đổi thông tin nguồn/giấy phép, media sẽ trở về trạng thái Chưa xác minh và cần Admin duyệt lại trước khi Member xem được.</p>}
+                        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+                        <div className="mt-5 flex justify-end gap-2"><button type="button" className="btn btn-secondary" onClick={() => setMediaEditing(null)}>Hủy</button><button type="submit" disabled={saving} className="btn btn-primary">{saving ? "Đang lưu..." : "Lưu thông tin"}</button></div>
                     </form>
                 </div>
             )}

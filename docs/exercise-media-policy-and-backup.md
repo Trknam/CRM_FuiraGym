@@ -2,7 +2,7 @@
 
 ## Media source policy
 - File do phòng gym tự quay/tải lên: người tải phải xác nhận phòng gym sở hữu hoặc có quyền sử dụng. API lưu `sourceType=UPLOAD`, `rightsStatus=DECLARED`, người tải và metadata nguồn/ghi công nếu có.
-- Media ngoài: chỉ nhận HTTPS từ hostname được allowlist theo loại media. Video mặc định hỗ trợ YouTube/Vimeo; ảnh mặc định hỗ trợ `raw.githubusercontent.com` cho ảnh Free Exercise DB. Bổ sung host qua biến môi trường `EXERCISE_MEDIA_ALLOWED_HOSTS` (danh sách hostname phân tách bằng dấu phẩy).
+- Media ngoài: chỉ nhận HTTPS từ hostname được allowlist theo loại media. Video mặc định hỗ trợ YouTube/Vimeo và Wikimedia Commons (`commons.wikimedia.org`, `upload.wikimedia.org`); ảnh mặc định hỗ trợ `raw.githubusercontent.com` và Wikimedia Commons. Với Commons, dùng URL trang tệp (`/wiki/File:...webm`), `Special:Redirect/file/...`, `Special:FilePath/...` hoặc URL media trực tiếp trên `upload.wikimedia.org`. Giao diện chuyển URL trang tệp Commons sang endpoint redirect của Commons để phát bằng thẻ video HTML5. Bổ sung host qua biến môi trường `EXERCISE_MEDIA_ALLOWED_HOSTS` (danh sách hostname phân tách bằng dấu phẩy); cấu hình bổ sung không thay thế allowlist mặc định.
 - Backend không tải URL bên ngoài, không follow redirect và không proxy/fetch media. Điều này tránh biến tính năng thành SSRF proxy.
 - Media ngoài mới luôn `UNVERIFIED`; chỉ SUPER_ADMIN có `settings.update` mới được duyệt/từ chối. Frontend Member/Admin không render media ngoài khi chưa `VERIFIED`.
 - Media upload mới ở trạng thái `DECLARED`, nghĩa là người tải đã tự khai báo quyền, không phải xác minh pháp lý độc lập.

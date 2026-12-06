@@ -43,7 +43,8 @@ exports.app.use("/api/exercises/media", async (req, res, next) => {
             where: { storageKey, sourceType: "UPLOAD" },
             select: { rightsStatus: true, exercise: { select: { isActive: true } } },
         });
-        if (!media || !(0, exercise_media_storage_1.canReadExerciseMedia)(user.role, media.rightsStatus, media.exercise.isActive)) {
+        // Exercise relation can be null for orphaned media rows; fail closed instead of throwing.
+        if (!media || !media.exercise || !(0, exercise_media_storage_1.canReadExerciseMedia)(user.role, media.rightsStatus, media.exercise.isActive)) {
             return res.status(404).json({ message: "Không tìm thấy media bài tập." });
         }
         return next();

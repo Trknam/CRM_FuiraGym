@@ -8,6 +8,7 @@ const activity_1 = require("../services/activity");
 const valkey_1 = require("../cache/valkey");
 const keys_1 = require("../cache/keys");
 const auth_1 = require("../validation/auth");
+const member_payment_history_1 = require("../services/member-payment-history");
 const sepay_reconciliation_1 = require("../services/sepay-reconciliation");
 exports.memberPortalRoutes = (0, express_1.Router)();
 async function resolveMember(userId) {
@@ -54,23 +55,12 @@ async function loadPortalData(memberId) {
     const activeMembership = member.memberships.find((item) => item.status === "ACTIVE" && item.endDate >= now) ??
         [...member.memberships].sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ??
         null;
-    // Giao dịch được tạo thủ công trước đây có thể chưa lưu membershipId.
-    // Chỉ suy ra tên gói khi số tiền và khoảng thời gian xác định duy nhất một gói.
-    const payments = member.payments.map((payment) => {
-        const linkedPackageName = payment.membership?.package?.name;
-        if (linkedPackageName)
-            return { ...payment, packageName: linkedPackageName };
-        const paymentTime = payment.paidAt ?? payment.createdAt;
-        const matchingMemberships = member.memberships.filter((membership) => Number(membership.price) === Number(payment.amount) &&
-            membership.startDate <= paymentTime &&
-            membership.endDate >= paymentTime);
-        const inferredMembership = matchingMemberships.length === 1
-            ? matchingMemberships[0]
-            : activeMembership && Number(activeMembership.price) === Number(payment.amount)
-                ? activeMembership
-                : null;
-        return { ...payment, packageName: inferredMembership?.package?.name ?? null };
-    });
+    // Không đoán tên gói khi hóa đơn cũ thiếu membershipId và không khớp duy nhất.
+    const payments = member.payments.map((payment) => ({
+        ...payment,
+        packageName: (0, member_payment_history_1.resolvePaymentPackageName)(payment, member.memberships),
+        paymentCode: (0, member_payment_history_1.extractPaymentCode)(payment.note),
+    }));
     const trainers = await prisma_1.prisma.trainer.findMany({
         where: { branchId: member.branchId, isActive: true },
         orderBy: { fullName: "asc" },
@@ -111,7 +101,6 @@ async function loadPortalData(memberId) {
                 },
             },
         },
-        take: 100,
     });
     return {
         member: {
