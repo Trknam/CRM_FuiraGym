@@ -2,6 +2,7 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { isIP } from "node:net";
+import { hasPermission, type AppRole } from "../auth/permissions";
 
 export const EXERCISE_MEDIA_DIRECTORY = path.resolve(
   process.env.EXERCISE_MEDIA_DIR ?? path.join(process.cwd(), "uploads", "exercises"),
@@ -23,6 +24,13 @@ export type StoredExerciseMedia = {
   fileSize: number;
   type: "IMAGE" | "VIDEO";
 };
+
+/** Chỉ người dùng có quyền đọc kho bài tập mới được truy cập media đã khai báo/xác minh. */
+export function canReadExerciseMedia(role: string, rightsStatus: string, exerciseIsActive: boolean) {
+  const knownRole = ["SUPER_ADMIN", "BRANCH_MANAGER", "STAFF", "MEMBER"].includes(role);
+  return knownRole && exerciseIsActive && (rightsStatus === "DECLARED" || rightsStatus === "VERIFIED") &&
+    hasPermission(role as AppRole, "exercise.read");
+}
 
 const DEFAULT_VIDEO_MEDIA_HOSTS = [
   "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",

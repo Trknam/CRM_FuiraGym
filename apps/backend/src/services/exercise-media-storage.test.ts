@@ -1,9 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  canReadExerciseMedia,
   validateExerciseMediaMetadataUrl,
   validateExternalExerciseMediaUrl,
 } from "./exercise-media-storage";
+
+test("exercise media access requires exercise.read, an active exercise and accepted rights status", () => {
+  assert.equal(canReadExerciseMedia("MEMBER", "VERIFIED", true), true);
+  assert.equal(canReadExerciseMedia("STAFF", "DECLARED", true), true);
+  assert.equal(canReadExerciseMedia("SUPER_ADMIN", "VERIFIED", true), true);
+  assert.equal(canReadExerciseMedia("MEMBER", "UNVERIFIED", true), false);
+  assert.equal(canReadExerciseMedia("MEMBER", "REJECTED", true), false);
+  assert.equal(canReadExerciseMedia("MEMBER", "VERIFIED", false), false);
+  assert.equal(canReadExerciseMedia("UNKNOWN", "VERIFIED", true), false);
+});
 
 test("external media URL accepts HTTPS hosts from the default allowlist", () => {
   assert.equal(

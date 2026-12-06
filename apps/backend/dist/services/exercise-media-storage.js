@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EXERCISE_MEDIA_DIRECTORY = void 0;
+exports.canReadExerciseMedia = canReadExerciseMedia;
 exports.validateExternalExerciseMediaUrl = validateExternalExerciseMediaUrl;
 exports.validateExerciseMediaMetadataUrl = validateExerciseMediaMetadataUrl;
 exports.storeExerciseMedia = storeExerciseMedia;
@@ -12,6 +13,7 @@ const promises_1 = require("node:fs/promises");
 const node_path_1 = __importDefault(require("node:path"));
 const node_crypto_1 = require("node:crypto");
 const node_net_1 = require("node:net");
+const permissions_1 = require("../auth/permissions");
 exports.EXERCISE_MEDIA_DIRECTORY = node_path_1.default.resolve(process.env.EXERCISE_MEDIA_DIR ?? node_path_1.default.join(process.cwd(), "uploads", "exercises"));
 const MIME_EXTENSIONS = {
     "image/jpeg": ".jpg",
@@ -22,6 +24,12 @@ const MIME_EXTENSIONS = {
     "video/webm": ".webm",
     "video/quicktime": ".mov",
 };
+/** Chỉ người dùng có quyền đọc kho bài tập mới được truy cập media đã khai báo/xác minh. */
+function canReadExerciseMedia(role, rightsStatus, exerciseIsActive) {
+    const knownRole = ["SUPER_ADMIN", "BRANCH_MANAGER", "STAFF", "MEMBER"].includes(role);
+    return knownRole && exerciseIsActive && (rightsStatus === "DECLARED" || rightsStatus === "VERIFIED") &&
+        (0, permissions_1.hasPermission)(role, "exercise.read");
+}
 const DEFAULT_VIDEO_MEDIA_HOSTS = [
     "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
     "youtube-nocookie.com", "www.youtube-nocookie.com",

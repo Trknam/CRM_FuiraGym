@@ -6,6 +6,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const node_test_1 = __importDefault(require("node:test"));
 const strict_1 = __importDefault(require("node:assert/strict"));
 const exercise_media_storage_1 = require("./exercise-media-storage");
+(0, node_test_1.default)("exercise media access requires exercise.read, an active exercise and accepted rights status", () => {
+    strict_1.default.equal((0, exercise_media_storage_1.canReadExerciseMedia)("MEMBER", "VERIFIED", true), true);
+    strict_1.default.equal((0, exercise_media_storage_1.canReadExerciseMedia)("STAFF", "DECLARED", true), true);
+    strict_1.default.equal((0, exercise_media_storage_1.canReadExerciseMedia)("SUPER_ADMIN", "VERIFIED", true), true);
+    strict_1.default.equal((0, exercise_media_storage_1.canReadExerciseMedia)("MEMBER", "UNVERIFIED", true), false);
+    strict_1.default.equal((0, exercise_media_storage_1.canReadExerciseMedia)("MEMBER", "REJECTED", true), false);
+    strict_1.default.equal((0, exercise_media_storage_1.canReadExerciseMedia)("MEMBER", "VERIFIED", false), false);
+    strict_1.default.equal((0, exercise_media_storage_1.canReadExerciseMedia)("UNKNOWN", "VERIFIED", true), false);
+});
 (0, node_test_1.default)("external media URL accepts HTTPS hosts from the default allowlist", () => {
     strict_1.default.equal((0, exercise_media_storage_1.validateExternalExerciseMediaUrl)("https://www.youtube.com/watch?v=abc123"), "https://www.youtube.com/watch?v=abc123");
     strict_1.default.equal((0, exercise_media_storage_1.validateExternalExerciseMediaUrl)("https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/example/0.jpg", "IMAGE"), "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/example/0.jpg");

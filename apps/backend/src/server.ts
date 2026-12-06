@@ -10,6 +10,8 @@ import { sendRenewalReminders, cancelExpiredRenewalPayments } from "./services/r
 import { recordActivity } from "./services/activity";
 import { getCurrentUser } from "./auth/session";
 import { syncMemberLifecycle } from "./services/member-lifecycle";
+import { prisma } from "./db/prisma";
+import { canReadExerciseMedia } from "./services/exercise-media-storage";
 
 export const app = express();
 
@@ -24,12 +26,38 @@ app.use(cookieParser());
 app.set("trust proxy", 1);
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "gym-crm-backend" }));
+// Không để URL tệp upload trở thành public: phải có session, quyền exercise.read,
+// bài tập còn hoạt động và media đã khai báo/xác minh quyền sử dụng.
+app.use("/api/exercises/media", async (req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Cookie");
+  try {
+    const user = await getCurrentUser(req);
+    if (!user) return res.status(401).json({ message: "Vui lòng đăng nhập để xem media bài tập." });
+    const storageKey = req.path.startsWith("/") ? req.path.slice(1) : req.path;
+    if (storageKey.includes("/") || !/^[a-f0-9-]+[.](jpg|png|webp|gif|mp4|webm|mov)$/i.test(storageKey)) {
+      return res.status(404).json({ message: "Không tìm thấy media bài tập." });
+    }
+    const media = await prisma.exerciseMedia.findFirst({
+      where: { storageKey, sourceType: "UPLOAD" },
+      select: { rightsStatus: true, exercise: { select: { isActive: true } } },
+    });
+    if (!media || !canReadExerciseMedia(user.role, media.rightsStatus, media.exercise.isActive)) {
+      return res.status(404).json({ message: "Không tìm thấy media bài tập." });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+});
 app.use("/api/exercises/media", express.static(exerciseMediaDirectory, {
   fallthrough: true,
   index: false,
   dotfiles: "deny",
-  immutable: true,
-  maxAge: "7d",
+  setHeaders: (res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.vary("Cookie");
+  },
 }));
 
 app.use((req, res, next) => {

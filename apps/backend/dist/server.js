@@ -16,6 +16,8 @@ const renewal_reminders_1 = require("./services/renewal-reminders");
 const activity_1 = require("./services/activity");
 const session_1 = require("./auth/session");
 const member_lifecycle_1 = require("./services/member-lifecycle");
+const prisma_1 = require("./db/prisma");
+const exercise_media_storage_1 = require("./services/exercise-media-storage");
 exports.app = (0, express_1.default)();
 const exerciseMediaDirectory = node_path_1.default.resolve(process.env.EXERCISE_MEDIA_DIR ?? node_path_1.default.join(process.cwd(), "uploads", "exercises"));
 (0, node_fs_1.mkdirSync)(exerciseMediaDirectory, { recursive: true });
@@ -24,12 +26,40 @@ exports.app.use(express_1.default.json({ limit: "2mb" }));
 exports.app.use((0, cookie_parser_1.default)());
 exports.app.set("trust proxy", 1);
 exports.app.get("/health", (_req, res) => res.json({ status: "ok", service: "gym-crm-backend" }));
+// Không để URL tệp upload trở thành public: phải có session, quyền exercise.read,
+// bài tập còn hoạt động và media đã khai báo/xác minh quyền sử dụng.
+exports.app.use("/api/exercises/media", async (req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.vary("Cookie");
+    try {
+        const user = await (0, session_1.getCurrentUser)(req);
+        if (!user)
+            return res.status(401).json({ message: "Vui lòng đăng nhập để xem media bài tập." });
+        const storageKey = req.path.startsWith("/") ? req.path.slice(1) : req.path;
+        if (storageKey.includes("/") || !/^[a-f0-9-]+[.](jpg|png|webp|gif|mp4|webm|mov)$/i.test(storageKey)) {
+            return res.status(404).json({ message: "Không tìm thấy media bài tập." });
+        }
+        const media = await prisma_1.prisma.exerciseMedia.findFirst({
+            where: { storageKey, sourceType: "UPLOAD" },
+            select: { rightsStatus: true, exercise: { select: { isActive: true } } },
+        });
+        if (!media || !(0, exercise_media_storage_1.canReadExerciseMedia)(user.role, media.rightsStatus, media.exercise.isActive)) {
+            return res.status(404).json({ message: "Không tìm thấy media bài tập." });
+        }
+        return next();
+    }
+    catch (error) {
+        return next(error);
+    }
+});
 exports.app.use("/api/exercises/media", express_1.default.static(exerciseMediaDirectory, {
     fallthrough: true,
     index: false,
     dotfiles: "deny",
-    immutable: true,
-    maxAge: "7d",
+    setHeaders: (res) => {
+        res.setHeader("Cache-Control", "private, no-store");
+        res.vary("Cookie");
+    },
 }));
 exports.app.use((req, res, next) => {
     const method = req.method.toUpperCase();

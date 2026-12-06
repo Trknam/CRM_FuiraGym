@@ -14,6 +14,30 @@
 - Video: MP4, WebM, MOV; tối đa 100 MB/tệp và 2 video/bài.
 - Mỗi request tối đa 10 tệp, tổng file payload tối đa 120 MB; backend kiểm tra signature file.
 - Storage key là UUID ngẫu nhiên; media lưu trong Docker named volume `exercise_media`.
+- URL media upload được bảo vệ ở backend: cần session hợp lệ và quyền `exercise.read`; chỉ trả tệp khi bài tập còn hoạt động và rights status là `DECLARED` hoặc `VERIFIED`. Response dùng `Cache-Control: private, no-store` để tránh giữ bản sao sau khi quyền bị thu hồi.
+- Member API chỉ nhận metadata media `DECLARED`/`VERIFIED`; media `UNVERIFIED`/`REJECTED` không được gửi xuống portal.
+
+## Exercise media index
+- Không tạo thư mục và bản sao ảnh RepDB cho từng bài tập. Giữ nguyên kho gốc `data/exercise-catalog/repdb-free/`; chỉ giữ thư mục `curated/<exercise-slug>/` cho tài nguyên bổ sung được tuyển chọn riêng.
+- Bảng ánh xạ trung tâm được sinh tại `data/exercise-catalog/EXERCISE-MEDIA-INDEX.csv`. Bảng liên kết Exercise ID/tên trong Gym CRM, RepDB slug và đường dẫn ảnh nguồn, cùng ExerciseMedia ID, tên file gốc, storage key, nguồn, giấy phép và rights status. CSV nằm trong vùng `data/` đang được `.gitignore` bỏ qua, phù hợp với việc giữ dataset/media local ngoài Git.
+- Script tạo/cập nhật: `scripts/build-exercise-media-index.ps1`. Chạy từ PowerShell tại project root: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-exercise-media-index.ps1`.
+- Script chỉ đọc PostgreSQL và RepDB JSON, sau đó sinh CSV; không sửa DB, không thay đổi Docker volume và không sao chép/xóa file ảnh. Script yêu cầu Docker/PostgreSQL đang chạy.
+- Chỉ tự động ghép khi khớp chính xác slug từ tên ảnh RepDB hoặc tên tiếng Anh. Các trường hợp không khớp duy nhất để trống và đánh dấu `UNMATCHED`, không fuzzy-match.
+- Lần sinh bảng ngày 06/12/2026: 54 Exercise, 92 ExerciseMedia, 99 dòng CSV (một dòng cho mỗi media và một dòng cho Exercise chưa có media); 48 Exercise được ghép chính xác, 6 Exercise chưa có ánh xạ RepDB chắc chắn. Các ảnh RepDB nguồn được kiểm tra có mặt trong thư mục dataset trước khi ghi trạng thái hiện diện.
+- Chi tiết cách dùng và ý nghĩa cột: `data/exercise-catalog/README.md`.
+
+## Exercise video library import (06/12/2026)
+- [Workout Free Videos](https://github.com/namnq/workout-free-videos/tree/v2.0.0): 57 MP4, CC0 1.0; validator upstream 57/57 video và SHA-256 PASS.
+- Wikimedia Commons: 5 video (Burpee, CrossFit Burpee, Sprawl, Kettlebell Farmer Walk, Incline Press); 4 CC BY-SA 4.0 của Taco fleur và 1 CC BY 3.0 của FitnessScape; source page, license URL và attribution lưu trong catalog/DB.
+- [Your Move free exercise videos](https://ymove.app/free-exercise-videos): 25 MP4; repo snapshot `ymove-app/exercise-api` commit `81c4c84c66ddbcf96731e74b14c55c267ab04cc3`. Điều khoản chính thức cho phép sử dụng thương mại, yêu cầu attribution cho lượt tải hiện tại và cấm phân phối lại như thư viện video độc lập. Attribution trong app: `Exercise video by Your Move`.
+- Dry-run tổng: 87 video; 13 exact-name, 18 alias được gắn vào Exercise hiện có, 56 Exercise mới; không có trường hợp nhiều Exercise khớp tự động. Sau import, catalog CSV ghi 87/87 `IMPORTED`.
+- Backup trước YMove import: `/backups/gymcrm_2026-12-05_20-00-11.dump` và `/backups/exercise_media_2026-12-05_20-00-11.tar.gz`.
+- Đã import 56 Exercise mới + 87 video mới; tổng 110 Exercise active, 179 ExerciseMedia, 88 video (gồm 1 video phòng gym có trước), 91 ảnh; 63 WorkoutExercise links giữ nguyên. 87 video mới có rightsStatus `DECLARED`, chưa `VERIFIED`; source/license/attribution đã lưu. Cần rà quyền hình ảnh/người xuất hiện trước khi chuyển VERIFIED.
+- Kiểm tra runtime: 179 ExerciseMedia ↔ 179 file; thiếu 0, chữ ký sai 0, size mismatch 0, Exercise vượt 2 video 0. Cơ cấu file: 82 MP4, 6 WebM, 89 WebP, 2 JPG.
+- Backup sau YMove import: `/backups/gymcrm_2026-12-05_20-03-24.dump` và `/backups/exercise_media_2026-12-05_20-03-24.tar.gz`. Restore vào DB riêng `gymcrm_restore_test_20261206_ymove_post`: 110 Exercise, 179 ExerciseMedia, 63 WorkoutExercise, 4 WorkoutPlan, 11 Member, 19 Membership, 14 Payment khớp; 179 file restore có SHA-256 khớp 179/179.
+- 57 cues từ Workout Free Videos giữ nguyên tiếng Anh; 7 Exercise mới từ YMove có mô tả/hướng dẫn tiếng Việt; 18 video YMove còn lại chỉ gắn vào Exercise hiện có. PT cần biên tập/duyệt nội dung trước khi dùng làm giáo án chính thức.
+- Không dùng repo 317 bài/593 video vì provenance quyền video không chứng minh được; các video Commons có cảnh báo license review/deletion nomination cũng bị loại.
+- Script sinh danh mục: `scripts/build-exercise-video-catalog.ps1` (đọc DB và cập nhật CSV); importer `scripts/import-exercise-video-library.cjs` mặc định dry-run, idempotent theo sourceName + originalName, chỉ dùng `--apply` sau backup.
 
 ## Backup
 Service `postgres-backup` tạo cặp file cùng timestamp:
@@ -46,7 +70,11 @@ docker compose --profile maintenance run --rm --no-deps exercise-media-restore s
 - Đã tạo backup trước khi nhập RepDB: `/backups/gymcrm_pre_repdb_2026-12-04_184100.dump` và `/backups/exercise_media_pre_repdb_2026-12-04_184100.tar.gz`. Tại thời điểm backup, media volume chưa có tệp nên archive media rỗng hợp lệ.
 - Đã nhập 89 ảnh RepDB vào volume `exercise_media`, gắn với 46 Exercise hiện có; chưa có video từ RepDB Free.
 - Đã kiểm tra 89/89 tệp có mặt, đúng chữ ký WebP và kích thước; 89/89 URL media trả HTTP 200.
-- Frontend typecheck và production build đều PASS sau khi thêm attribution link cho Admin/Staff và Member; image frontend trong Docker chưa được rebuild vì thao tác cần xác nhận local.
-- Lưu ý vận hành: container `postgres-backup` đang chạy được tạo trước khi cấu hình mount `exercise_media` mới được áp dụng. Cần recreate riêng service này để kích hoạt mount read-only trước lần backup tự động tiếp theo; không cần restart PostgreSQL hoặc backend.
+- Frontend typecheck và production build PASS sau khi thêm attribution link cho Admin/Staff và Member. Docker frontend/backend đã được người dùng rebuild và đang chạy; xác nhận frontend `http://localhost:3000/` trả HTTP 200 và backend `/health` trả HTTP 200.
+- Backup ngày 05/12/2026: `/backups/gymcrm_2026-12-05_18-07-07.dump` và `/backups/exercise_media_2026-12-05_18-07-07.tar.gz`; container `postgres-backup` có mount read-only `/exercise-media`.
+- Ngày 06/12/2026 đã restore dump vào database riêng `gymcrm_restore_test_20261206`; 21 bảng được tạo. Đối chiếu 7 nhóm dữ liệu với DB gốc khớp hoàn toàn: Exercise 53, ExerciseMedia 89, WorkoutExercise 63, WorkoutPlan 4, Member 11, Membership 19, Payment 14.
+- Đã giải nén media archive vào `/tmp/gymcrm_restore_test_20261206_media` trong container backup. Đủ 89 ảnh WebP; 89/89 có chữ ký RIFF/WEBP; đối chiếu tên file gốc/khôi phục: 89/89, thiếu 0, thừa 0; SHA-256 sai 0. Không ghi đè database `gymcrm` hoặc volume `exercise_media` đang chạy.
+- Backend source bảo vệ URL media upload bằng session hợp lệ, quyền `exercise.read`, bài tập active và rightsStatus DECLARED/VERIFIED; Member API lọc UNVERIFIED/REJECTED. Runtime sau rebuild: request media không có session trả HTTP 401 và `Cache-Control: private, no-store`, `Vary: Origin, Cookie`; `/api/exercises` và `/api/member-portal/` không có session cũng trả HTTP 401. Backend health và frontend root trả HTTP 200.
+- Kiểm thử lại 06/12/2026: backend unit tests 37/37 PASS; backend typecheck PASS; frontend typecheck PASS. Trước đó backend/frontend production build PASS; `docker compose ps` xác nhận 5 services đang chạy, backend và PostgreSQL healthy.
+- Còn chờ authenticated browser E2E với tài khoản Admin/Staff/Member: tải media hợp lệ, chặn rightsStatus không hợp lệ/bài inactive, Member visibility, upload/external approval và xóa media. Vì chưa có phiên đăng nhập/credential được cung cấp cho phiên kiểm thử này, chưa kết luận các role-based runtime cases đạt.
 - Backend entrypoint hiện chạy `prisma db push` khi container khởi động. Mọi thay đổi schema tiếp theo cần backup và xác nhận trước khi rebuild/start backend.
-- Chưa thực hiện restore thực tế hoặc kiểm thử đăng nhập Admin/Member trên trình duyệt.

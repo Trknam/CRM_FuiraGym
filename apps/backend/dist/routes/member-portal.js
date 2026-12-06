@@ -40,7 +40,7 @@ async function loadPortalData(memberId) {
                         include: {
                             exercises: {
                                 orderBy: { sortOrder: "asc" },
-                                include: { exercise: { include: { media: { orderBy: [{ type: "asc" }, { sortOrder: "asc" }] } } } },
+                                include: { exercise: { include: { media: { where: { rightsStatus: { in: ["DECLARED", "VERIFIED"] } }, orderBy: [{ type: "asc" }, { sortOrder: "asc" }] } } } },
                             },
                         },
                     },
@@ -90,6 +90,7 @@ async function loadPortalData(memberId) {
             instructions: true,
             safetyNotes: true,
             media: {
+                where: { rightsStatus: { in: ["DECLARED", "VERIFIED"] } },
                 orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
                 select: {
                     id: true,

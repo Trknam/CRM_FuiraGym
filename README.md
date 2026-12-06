@@ -43,3 +43,21 @@ chạy nhanh thì dùng: run_command tool
 ## Ghi công dữ liệu bài tập
 
 Exercise data by [RepDB](https://repdb.co). Nội dung sử dụng theo [RepDB Free Tier License](https://github.com/RepDB/exercise-dataset/blob/main/LICENSE-DATA.md); chỉ sử dụng trong ứng dụng, không phân phối lại dataset độc lập.
+
+Exercise video by [Your Move](https://ymove.app/free-exercise-videos). Bộ video miễn phí hiện hành yêu cầu ghi công và không được bán/phân phối lại như thư viện video độc lập. Video Wikimedia Commons được ghi công và giữ license riêng theo từng file trong `ExerciseMedia`.
+
+## Ghi nhớ: cập nhật kho ảnh/video bài tập
+
+Mở PowerShell tại thư mục gốc project và chạy:
+
+```powershell
+# Cập nhật bảng Exercise ↔ ảnh/media đang có trong PostgreSQL và Docker
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-exercise-media-index.ps1
+
+# Cập nhật danh mục video đã tải về (CC0 / CC BY / YMove) và đối chiếu với Exercise hiện tại
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-exercise-video-catalog.ps1
+```
+
+Hai lệnh trên chỉ đọc dữ liệu và sinh CSV trong `data/exercise-catalog/`; không tự nhập bài tập, không sửa PostgreSQL và không ghi vào Docker volume. Xem hướng dẫn chi tiết tại [data/exercise-catalog/README.md](data/exercise-catalog/README.md).
+
+Importer riêng `scripts/import-exercise-video-library.cjs` có chế độ dry-run mặc định; chỉ dùng `--apply` sau khi backup cả PostgreSQL và `exercise_media`. Bộ 87 video đã được import trong lần cập nhật 06/12/2026; importer có dry-run kiểm tra sourceName + originalName và bỏ qua media đã tồn tại.
