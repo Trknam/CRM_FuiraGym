@@ -1,0 +1,27 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời Lead trong CRM
+[*] --> New : 01. Tạo Lead
+state New
+state Potential
+state Converted
+state Unqualified
+New --> Potential : 02. Đánh giá là khách hàng tiềm năng
+New --> Unqualified : 03. Đánh giá không phù hợp
+Potential --> Unqualified : 04. Không còn nhu cầu / không phù hợp
+Unqualified --> Potential : 05. Cập nhật đánh giá
+Potential --> Converted : 06. Chuyển đổi thành hội viên\n[tạo Member và Membership trong transaction]
+New --> Converted : 07. Chuyển đổi trực tiếp\n[tạo Member và Membership trong transaction]
+Converted --> Potential : 08. Nhân viên chỉnh sửa status thủ công
+Converted --> Unqualified : 09. Nhân viên chỉnh sửa status thủ công
+note right of Converted
+  Thao tác chuyển đổi Lead chuyên biệt từ chối
+  nếu Lead đã ở trạng thái CONVERTED.
+  Endpoint cập nhật Lead thông thường vẫn cho
+  phép nhân viên sửa trường status.
+end note
+note bottom
+  CONVERTED không phải trạng thái bất biến tuyệt đối
+  vì endpoint cập nhật thông thường vẫn cho phép đổi status.
+end note
+@enduml

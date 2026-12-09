@@ -1,0 +1,18 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời trạng thái kinh doanh của gói tập
+[*] --> Active : 01. Tạo gói tập
+state Active
+state Inactive
+Active --> Inactive : 02. Tạm dừng / thao tác xóa mềm
+Inactive --> Active : 03. Nhân viên kích hoạt lại
+note right of Inactive
+  DELETE API không xóa vật lý gói tập;
+  hệ thống cập nhật status = INACTIVE.
+  Gói INACTIVE không được chọn khi tạo Membership mới.
+end note
+note bottom
+  Trạng thái gói tập không làm thay đổi
+  trạng thái các Membership đã phát hành.
+end note
+@enduml

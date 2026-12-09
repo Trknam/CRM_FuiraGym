@@ -1,0 +1,63 @@
+@startuml
+!theme plain
+title FuiraGym - Phu luc cac thanh phan State Diagram PlantUML
+
+[*] --> Working : 01. Initial state
+
+state Working {
+  [*] --> Idle
+  state Idle
+  state Processing
+  state Decision <<choice>>
+  state ParallelStart <<fork>>
+  state ParallelEnd <<join>>
+
+  Idle --> Decision : 02. Event / guard
+  Decision --> Processing : 03. [dieu kien dung]
+  Decision --> Idle : 04. [dieu kien sai]
+  Processing --> ParallelStart : 05. Tach nhanh xu ly
+  ParallelStart --> SaveData
+  ParallelStart --> SendNotice
+  state SaveData
+  state SendNotice
+  SaveData --> ParallelEnd
+  SendNotice --> ParallelEnd
+  ParallelEnd --> Idle : 06. Join
+
+  --
+  [*] --> Offline
+  state Offline
+  state Online
+  Offline --> Online : 07. Ket noi
+  Online --> Offline : 08. Mat ket noi
+}
+
+state Review {
+  [*] --> Draft
+  state Draft
+  state Submitted
+  state Approved
+  state Rejected
+  Draft --> Submitted : 09. Gui duyet
+  Submitted --> Approved : 10. Chap thuan
+  Submitted --> Rejected : 11. Tu choi
+}
+
+Working --> Review : 12. Chuyen sang quy trinh review
+Review --> Working : 13. Quay lai xu ly
+Review --> [*] : 14. Final state
+
+frame "Frame - nhom vung bieu do" {
+  state FrameExample : 15. State trong frame
+}
+
+note right of Review
+  Note gan voi composite state.
+  Cac state long nhau duoc khai bao trong { }.
+end note
+
+note on link
+  Note gan voi transition.
+end note
+
+@enduml

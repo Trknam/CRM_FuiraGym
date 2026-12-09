@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời trạng thái hội viên
+
+[*] --> Active : 01. Tạo hồ sơ hội viên
+state Active
+state Inactive
+state Blocked
+
+Active --> Inactive : 02. Gói cuối hết hạn quá 7 ngày\n[không còn Membership ACTIVE hợp lệ]
+Inactive --> Active : 03. Nhân viên đăng ký gói mới\n[Membership ACTIVE được tạo]
+Blocked --> Active : 04. Nhân viên mở khóa / kích hoạt
+Active --> Blocked : 05. Nhân viên khóa hội viên
+Inactive --> Blocked : 06. Nhân viên khóa hội viên
+Blocked --> Inactive : 07. Nhân viên chuyển sang tạm nghỉ
+Active --> Active : 08. Không check-in hợp lệ 5 ngày\n/gửi email nhắc nhở, không đổi trạng thái/
+
+note right of Inactive
+  syncMemberLifecycle chuyển Member sang
+  INACTIVE sau 7 ngày kể từ khi gói hết hạn,
+  nếu không còn Membership ACTIVE hợp lệ.
+  Các Membership EXPIRED cũng được chuyển CANCELLED.
+end note
+
+note bottom
+  Trạng thái Member độc lập với trạng thái User đăng nhập.
+  Không check-in 5 ngày chỉ kích hoạt email nhắc nhở,
+  không tự chuyển hội viên sang INACTIVE.
+end note
+@enduml

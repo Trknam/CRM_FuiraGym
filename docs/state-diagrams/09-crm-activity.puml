@@ -1,0 +1,18 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời hoạt động chăm sóc CRM
+[*] --> Pending : 01. Tạo hoạt động chăm sóc
+state Pending
+state Done
+Pending --> Done : 02. Nhân viên đánh dấu đã xử lý
+Done --> Pending : 03. Nhân viên mở lại / cập nhật trạng thái
+note right of Pending
+  Mặc định status = PENDING.
+  Hoạt động có thể gắn với Member hoặc Lead hợp lệ.
+end note
+note bottom
+  CRM activity có thể được cập nhật hoặc xóa
+  theo quyền crm.update / crm.delete.
+  DONE không phải trạng thái kết thúc bất biến.
+end note
+@enduml

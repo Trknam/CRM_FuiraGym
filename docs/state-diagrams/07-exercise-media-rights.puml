@@ -1,0 +1,29 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời xác minh quyền sử dụng media bài tập
+[*] --> Unverified : 01. Upload media
+state Unverified
+state Declared
+state Verified
+state Rejected
+Unverified --> Declared : 02. Khai báo nguồn / giấy phép
+Unverified --> Verified : 03. Admin xác minh đạt
+Unverified --> Rejected : 04. Admin từ chối
+Declared --> Verified : 05. Admin xác minh đạt
+Declared --> Rejected : 06. Admin từ chối
+Rejected --> Unverified : 07. Sửa metadata quyền sử dụng
+Verified --> Unverified : 08. Thay đổi metadata quyền sử dụng
+Declared --> Unverified : 09. Thay đổi metadata quyền sử dụng
+note right of Declared
+  DECLARED thể hiện thông tin quyền đã được
+  người tải khai báo, không đồng nghĩa VERIFIED.
+end note
+note right of Verified
+  VERIFIED chỉ được đặt sau thao tác xác minh
+  của Admin; verifiedAt ghi thời điểm duyệt.
+end note
+note bottom
+  Khi metadata quyền sử dụng thay đổi, hệ thống đặt lại
+  rightsStatus = UNVERIFIED và xóa verifiedAt.
+end note
+@enduml

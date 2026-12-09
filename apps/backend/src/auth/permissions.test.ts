@@ -37,3 +37,24 @@ testCase("nhân viên không có quyền quản trị hệ thống hoặc báo c
   assert.equal(hasPermission("STAFF", "exercise.delete"), false);
   assert.equal(hasPermission("BRANCH_MANAGER", "settings.update"), false);
 });
+
+testCase("ma trận quyền hồ sơ hội viên giữa Admin, Staff và Member", () => {
+  const cases = [
+    { role: "SUPER_ADMIN" as const, read: true, create: true, update: true, delete: true },
+    { role: "STAFF" as const, read: true, create: true, update: true, delete: false },
+    { role: "MEMBER" as const, read: false, create: false, update: false, delete: false },
+  ];
+
+  for (const item of cases) {
+    assert.equal(hasPermission(item.role, "member.read"), item.read, `${item.role}: member.read`);
+    assert.equal(hasPermission(item.role, "member.create"), item.create, `${item.role}: member.create`);
+    assert.equal(hasPermission(item.role, "member.update"), item.update, `${item.role}: member.update`);
+    assert.equal(hasPermission(item.role, "member.delete"), item.delete, `${item.role}: member.delete`);
+  }
+});
+
+testCase("Member không được dùng API quản trị hồ sơ, thanh toán hoặc điểm danh", () => {
+  for (const permission of ["member.read", "member.create", "member.update", "member.delete", "payment.read", "payment.update", "checkin.read", "checkin.create"] as const) {
+    assert.equal(hasPermission("MEMBER", permission), false, `MEMBER must not have ${permission}`);
+  }
+});

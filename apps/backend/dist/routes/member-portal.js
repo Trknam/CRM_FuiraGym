@@ -409,7 +409,14 @@ exports.memberPortalRoutes.post("/renewal", async (req, res) => {
         let payment = existingPending;
         if (payment?.expiresAt && payment.expiresAt <= new Date()) {
             await prisma_1.prisma.payment.updateMany({
-                where: { id: payment.id, status: "PENDING" },
+                // Giữ phạm vi sở hữu hội viên/cơ sở ngay cả ở câu UPDATE có điều kiện,
+                // không chỉ dựa vào lần SELECT trước đó.
+                where: {
+                    id: payment.id,
+                    memberId: member.id,
+                    branchId: member.branchId,
+                    status: "PENDING",
+                },
                 data: { status: "CANCELLED" },
             });
             payment = null;

@@ -1,0 +1,970 @@
+
+TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI
+KHOA CÔNG NGHỆ THÔNG TIN
+
+
+
+
+BÁO CÁO
+
+ĐỒ ÁN TỐT NGHIỆP
+CỬ NHÂN
+
+
+ TÊN ĐỀ TÀI:XÂY DỰNG WEBSITE QUẢN LÝ TRUNG TÂM THỂ HÌNH TÍCH HỢP TRÍ TUỆ NHÂN TẠO
+
+
+Sinh viên thực hiện
+: Trần Khánh Nam
+Mã sinh viên
+: 5250103
+Lớp
+: CNTT-2
+Khóa
+: K29.1
+Ngành đào tạo
+: Công nghệ thông tin
+Giảng viên hướng dẫn
+: Đinh Công Tùng
+Thời gian thực tập
+: Từ ngày 17/08 đến ngày 20/09
+
+
+Hà Nội – 2026
+TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI
+KHOA CÔNG NGHỆ THÔNG TIN
+
+
+
+
+
+
+    BÁO CÁO
+
+
+
+ĐỒ ÁN TỐT NGHIỆP
+ CỬ NHÂN
+
+TÊN ĐỀ TÀI:XÂY DỰNG WEBSITE QUẢN LÝ TRUNG TÂM THỂ HÌNH TÍCH HỢP TRÍ TUỆ NHÂN TẠO
+
+
+Sinh viên thực hiện
+: Trần Khánh Nam
+Mã sinh viên
+: 5250103
+Lớp
+: CNTT-2
+Khóa
+: K29.1
+Ngành đào tạo
+: Công nghệ thông tin
+Giảng viên hướng dẫn
+: Đinh Công Tùng
+Thời gian thực tập
+: Từ ngày 17/08 đến ngày 20/09
+
+
+
+
+
+Hà Nội – 2026
+LỜI CẢM ƠN
+Em xin gửi lời cảm ơn chân thành đến Khoa Công nghệ thông tin, Trường Đại học Giao thông vận tải đã tạo điều kiện cho em có cơ hội được tham gia đợt thực tập tốt nghiệp thực tế, giúp em củng cố kiến thức và tích lũy kinh nghiệm quý báu.
+Em xin gửi lời cảm ơn sâu sắc đến Thầy Đinh Công Tùng - giảng viên trực tiếp hướng dẫn, người đã tận tình chỉ bảo, định hướng và giúp đỡ em hoàn thành tốt đợt báo cáo này.
+Do thời gian thực tập có hạn và kiến thức còn nhiều bỡ ngỡ, báo cáo của em chắc chắn không tránh khỏi những thiếu sót. Em rất mong nhận được sự đóng góp ý kiến từ các thầy cô để bài báo cáo được hoàn thiện hơn.
+Em xin chân thành cảm ơn!
+
+LỜI CAM ĐOAN
+
+DANH MỤC HÌNH VẼ
+Hình 2.1. Sơ đồ phân rã chức năng18
+Hình 2.2. Biểu đồ ca sử dụng tổng quát24
+Hình 2.3. Biểu đồ ca sử dụng dưới góc nhìn của quản trị viên25
+Hình 2.4. Biểu đồ ca sử dụng dưới góc nhìn của nhân viên26
+Hình 2.5. Biểu đồ ca sử dụng dưới góc nhìn của hội viên27
+Hình 2.6. Biểu đồ hoạt động với chức năng đăng nhập và phân quyền28
+Hình 2.7. Biểu đồ hoạt động với chức năng quản lý hội viên và đăng ký gói tập29
+Hình 2.8. Biểu đồ hoạt động với chức năng check-in30
+Hình 2.9. Biểu đồ hoạt động gia hạn gói tập31
+Hình 2.10. Biểu đồ hoạt động quản lý Leads và chăm sóc khách hàng32
+Hình 2.11. Biểu đồ hoạt động với chức năng AI Workout33
+Hình 2.12. Biểu đồ hoạt động với chức năng thanh toán34
+Hình 2.13. Biểu đồ tuần tự đăng nhập và phân quyền35
+Hình 2.14. Biểu đồ tuần tự Admin quản lý tài khoản và phân quyền36
+Hình 2.15. Biểu đồ tuần tự quản lý hội viên và đăng ký gói tập37
+Hình 2.16. Biểu đồ tuần tự với chức năng check-in38
+Hình 2.17. Biểu đồ tuần tự gia hạn gói tập39
+Hình 2.18. Biểu đồ tuần tự Leads và chăm sóc khách hàng40
+Hình 2.19. Biểu đồ tuần tự với chức năng thanh toán41
+Hình 2.20. Biểu đồ tuần tự với chức năng AI Workout42
+Hình 2.21. Sơ đồ ERD44
+Hình 2.22. Sơ đồ RM45
+
+DANH MỤC BẢNG BIỂU
+Bảng 2.1. Đặc tả quản lý tài khoản và phân quyền19
+Bảng 2.2. Đặc tả quản lý hội viên20
+Bảng 2.3. Đặc tả quản lý gói tập20
+Bảng 2.4. Đặc tả quản lý PT21
+Bảng 2.5. Đặc tả quản lý Leads và chăm sóc khách hàng21
+Bảng 2.6. Đặc tả quản lý giao dịch và thanh toán22
+Bảng 2.7. Đặc tả quản lý bài tập và AI Workout22
+Bảng 2.8. Đặc tả DashBoard, báo cáo và hệ thống23
+Bảng 2.9. Tác nhân hệ thống24
+Bảng 2.10. Bảng thực thể và thuộc tính43
+Bảng 2.11. User – Tài khoản người dùng46
+Bảng 2.12. Sessions – Phiên đăng nhập46
+Bảng 2.13. Member – Hội viên46
+Bảng 2.14. gym_packages – Gói tập47
+Bảng 2.15. memberships – Đăng ký gói tập47
+Bảng 2.16. payments – Giao dịch thanh toán47
+Bảng 2.17. check-ins – Lịch sử check-in48
+Bảng 2.18. leads – Khách hàng tiềm năng48
+Bảng 2.19.  trainer_profiles – Thông tin huấn luyện viên48
+Bảng 2.20. crm_activities - Hoạt động chăm sóc khách hàng49
+Bảng 2.21. exercires – Bài tập49
+Bảng 2.22. gym_settings – Cài đặt hệ thống50
+Bảng 2.23. workout_plans – Kế hoạch tập luyện50
+Bảng 2.24. workout_day – Ngày tập trong kế hoạch50
+Bảng 2.25. workout_exercises – Bài tập trong ngày50
+TỔNG QUAN VỀ ĐỀ TÀI
+Giới thiệu đề tài
+Trong những năm gần đây, nhu cầu tập luyện thể thao và chăm sóc sức khỏe ngày càng được quan tâm, kéo theo sự phát triển của các trung tâm thể hình với số lượng hội viên và các hoạt động quản lý ngày càng đa dạng. Trong quá trình vận hành, trung tâm cần quản lý nhiều loại thông tin như thông tin hội viên, gói tập, huấn luyện viên cá nhân, khách hàng tiềm năng, lịch sử check-in, giao dịch thanh toán, bài tập và quá trình chăm sóc khách hàng. Nếu các thông tin này được quản lý bằng phương pháp thủ công hoặc phân tán trên nhiều công cụ khác nhau thì việc cập nhật, tra cứu, thống kê và theo dõi tình trạng hoạt động có thể gặp nhiều khó khăn.
+Bên cạnh nhu cầu quản lý của trung tâm, hội viên cũng cần được cung cấp khả năng chủ động theo dõi các thông tin liên quan đến quá trình tập luyện và sử dụng dịch vụ. Các thông tin như hồ sơ cá nhân, gói tập, trạng thái gói, lịch sử check-in, thanh toán, thông tin huấn luyện viên, bài tập và kế hoạch tập luyện cần được cung cấp một cách thuận tiện trên một giao diện riêng dành cho hội viên.
+Xuất phát từ những vấn đề trên, đề tài “Xây dựng Website quản lý trung tâm thể hình tích hợp trí tuệ nhân tạo” được thực hiện nhằm xây dựng một website hỗ trợ quản lý và vận hành trung tâm thể hình trên một hệ thống thống nhất. Hệ thống được thiết kế với ba nhóm người sử dụng chính gồm Admin, Staff và Hội viên. Admin thực hiện các chức năng quản trị hệ thống, Staff thực hiện các nghiệp vụ vận hành theo quyền được cấp, trong khi Hội viên sử dụng giao diện riêng để quản lý thông tin cá nhân và theo dõi quá trình sử dụng dịch vụ.
+Ngoài các chức năng quản lý, hệ thống tích hợp chức năng AI Workout nhằm hỗ trợ phân tích nhu cầu tập luyện, đề xuất bài tập và xây dựng kế hoạch tập luyện dựa trên thông tin do người sử dụng cung cấp. Việc tích hợp chức năng này nhằm tạo thêm công cụ hỗ trợ quá trình tập luyện cho hội viên, đồng thời thể hiện khả năng ứng dụng trí tuệ nhân tạo vào một hệ thống quản lý thể hình.
+Lý do chọn đề tài
+
+Mục tiêu của đề tài
+Mục tiêu của đề tài là xây dựng một website quản lý trung tâm thể hình có khả năng hỗ trợ các hoạt động quản lý và vận hành trên một hệ thống tập trung, đồng thời cung cấp giao diện riêng phù hợp với từng nhóm người sử dụng. Hệ thống hướng đến việc hỗ trợ Admin trong công tác quản trị và kiểm soát hoạt động của trung tâm, hỗ trợ Staff thực hiện các nghiệp vụ hằng ngày theo quyền được phân công và cung cấp cho Hội viên khả năng chủ động theo dõi, cập nhật và sử dụng các dịch vụ liên quan đến quá trình tập luyện.
+Website được xây dựng nhằm quản lý tập trung thông tin hội viên, gói tập, huấn luyện viên cá nhân, khách hàng tiềm năng, check-in, giao dịch thanh toán và bài tập. Hệ thống cũng cung cấp Dashboard, thống kê và báo cáo nhằm hỗ trợ người quản lý theo dõi tình hình hoạt động của trung tâm. Bên cạnh đó, cơ chế tài khoản và phân quyền được xây dựng nhằm kiểm soát quyền truy cập của từng nhóm người dùng và đảm bảo các chức năng được sử dụng phù hợp với vai trò.
+Một mục tiêu quan trọng khác của đề tài là tích hợp AI Workout vào website. Chức năng này hỗ trợ người sử dụng cung cấp thông tin về mục tiêu và nhu cầu tập luyện, từ đó phân tích và đề xuất các bài tập phù hợp để xây dựng kế hoạch tập luyện. Hội viên có thể xem kế hoạch được tạo ra và in lịch tập để sử dụng trong quá trình tập luyện.
+Đối tượng và phạm vi đề tài
+Đối tượng nghiên cứu
+Đối tượng nghiên cứu của đề tài là các quy trình quản lý và vận hành tại trung tâm thể hình, tập trung vào những hoạt động liên quan đến hội viên, gói tập, huấn luyện viên cá nhân, khách hàng tiềm năng, check-in, thanh toán, bài tập và chăm sóc khách hàng. Bên cạnh đó, đề tài nghiên cứu việc ứng dụng công nghệ web và trí tuệ nhân tạo vào quá trình quản lý trung tâm và hỗ trợ hội viên xây dựng kế hoạch tập luyện.
+Đối tượng sử dụng hệ thống được xác định gồm ba nhóm chính là Admin, Staff và Hội viên. Admin là người có quyền quản trị hệ thống và quản lý các nghiệp vụ thuộc phạm vi được thiết kế. Staff là người thực hiện các hoạt động vận hành trung tâm dựa trên quyền được Admin cấp. Hội viên là người sử dụng giao diện riêng của hệ thống để quản lý thông tin cá nhân, theo dõi gói tập, lịch sử check-in, thanh toán, thông tin PT, bài tập và kế hoạch tập luyện, đồng thời có thể sử dụng chức năng AI Workout và đăng ký gia hạn gói tập.
+Phạm vi đề tài
+Đề tài tập trung xây dựng website quản lý cho một trung tâm thể hình, trong đó các chức năng chính bao gồm quản lý tài khoản và phân quyền, quản lý hội viên, quản lý gói tập, quản lý PT, quản lý Leads và chăm sóc khách hàng, quản lý check-in, quản lý giao dịch và thanh toán, quản lý bài tập, Dashboard, thống kê, báo cáo, thông báo và nhật ký hoạt động. Đối với Hội viên, hệ thống cung cấp các chức năng riêng như quản lý hồ sơ cá nhân, cập nhật thông tin cá nhân, xem gói tập và trạng thái gói, xem lịch sử check-in, xem thông tin thanh toán, xem thông tin PT, xem bài tập, xem và in kế hoạch tập luyện, nhận thông báo qua email và đăng ký gia hạn gói tập.
+Trong phạm vi đề tài, hệ thống được xây dựng cho mô hình một trung tâm thể hình và chưa mở rộng sang bài toán quản lý nhiều chi nhánh. Chức năng AI Workout tập trung vào việc hỗ trợ phân tích nhu cầu, đề xuất bài tập và xây dựng kế hoạch tập luyện dựa trên thông tin người sử dụng cung cấp. Chức năng AI chỉ đóng vai trò hỗ trợ trong quá trình tập luyện và không thay thế cho việc tư vấn chuyên môn của huấn luyện viên hoặc chuyên gia y tế.
+Phương pháp nghiên cứu
+Phương pháp thu thập dữ liệu
+Trong quá trình thực hiện đề tài, dữ liệu phục vụ cho việc phân tích được thu thập thông qua việc khảo sát và tìm hiểu các hoạt động thực tế trong quá trình vận hành trung tâm thể hình. Nội dung khảo sát tập trung vào cách quản lý thông tin hội viên, gói tập, huấn luyện viên, khách hàng tiềm năng, check-in, thanh toán và chăm sóc khách hàng nhằm xác định các thông tin cần quản lý cũng như các nghiệp vụ cần được hỗ trợ trên hệ thống.
+Bên cạnh việc khảo sát nghiệp vụ, đề tài sử dụng phương pháp nghiên cứu tài liệu để tìm hiểu các kiến thức liên quan đến quản lý trung tâm thể hình, phân tích thiết kế hệ thống, phát triển website và ứng dụng trí tuệ nhân tạo trong hỗ trợ tập luyện. Các hệ thống có chức năng tương tự cũng được tham khảo nhằm tìm hiểu cách tổ chức chức năng, cách phân chia vai trò người dùng và cách trình bày thông tin, từ đó lựa chọn những nội dung phù hợp với phạm vi của đề tài.
+Phương pháp phân tích và thiết kế
+Đề tài sử dụng phương pháp phân tích hướng đối tượng để xác định các tác nhân, chức năng, đối tượng và mối quan hệ trong hệ thống. Trước tiên, bài toán và hiện trạng quản lý được phân tích để xác định những vấn đề cần giải quyết. Sau đó, các nhóm người sử dụng được xác định cùng với nhu cầu và quyền hạn tương ứng. Từ những thông tin này, các yêu cầu nghiệp vụ, yêu cầu chức năng và yêu cầu phi chức năng của hệ thống được xây dựng.
+Sau khi xác định yêu cầu, hệ thống được mô hình hóa bằng các biểu đồ UML nhằm mô tả các chức năng và mối quan hệ giữa các thành phần. Các biểu đồ như Use Case Diagram, Activity Diagram, Sequence Diagram và Class Diagram được sử dụng tùy theo nội dung cần mô tả. Song song với quá trình phân tích chức năng, mô hình dữ liệu và cơ sở dữ liệu cũng được thiết kế để đảm bảo các thông tin của hệ thống được lưu trữ có cấu trúc và nhất quán.
+Ý nghĩa thực hiện
+Khảo sát và đánh giá các hệ thống tương tự
+Cơ sở lý thuyết và công nghệ sử dụng
+
+PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG
+Mô tả bài toán
+Trung tâm thể hình trong quá trình hoạt động phát sinh nhiều loại thông tin và nghiệp vụ liên quan đến hội viên, gói tập, huấn luyện viên, khách hàng tiềm năng, check-in, thanh toán và chăm sóc khách hàng. Hội là đối tượng trung tâm của các nghiệp vụ này, bởi thông tin của hội viên được sử dụng xuyên suốt từ thời điểm đăng ký dịch vụ, lựa chọn gói tập, thanh toán, check-in cho đến quá trình theo dõi và gia hạn gói tập.
+Đối với hoạt động quản lý, Admin cần có khả năng kiểm soát các thông tin và nghiệp vụ của trung tâm, đồng thời quản lý tài khoản nhân viên và phân quyền sử dụng hệ thống. Staff thực hiện các công việc vận hành hằng ngày như quản lý hội viên, quản lý gói tập, xử lý check-in, thanh toán, quản lý khách hàng tiềm năng và các nghiệp vụ khác theo quyền được cấp. Hội viên cần có một giao diện riêng để chủ động xem và cập nhật thông tin cá nhân, theo dõi gói tập, lịch sử check-in, thanh toán, thông tin PT, bài tập và kế hoạch tập luyện.
+Từ những yêu cầu trên, bài toán của đề tài là xây dựng một website có khả năng tập trung dữ liệu và hỗ trợ các nghiệp vụ quản lý của trung tâm, đồng thời cung cấp các chức năng phù hợp với từng nhóm người sử dụng. Hệ thống cũng cần tích hợp AI Workout để hỗ trợ hội viên hoặc người sử dụng có quyền tạo kế hoạch tập luyện dựa trên nhu cầu đã cung cấp.
+Phân tích hiện trạng và các vấn đề cần giải quyết
+Trong hoạt động quản lý trung tâm thể hình, số lượng thông tin cần theo dõi có thể tăng theo số lượng hội viên và giao dịch phát sinh. Việc quản lý thông tin không tập trung có thể gây khó khăn trong quá trình tìm kiếm, cập nhật và đối chiếu dữ liệu. Đặc biệt, các thông tin như trạng thái gói tập, lịch sử check-in và thanh toán cần được cập nhật thường xuyên để đảm bảo thông tin cung cấp cho nhân viên và hội viên chính xác.
+Bên cạnh vấn đề lưu trữ dữ liệu, việc phân chia quyền sử dụng cũng cần được quan tâm. Admin và Staff có trách nhiệm và phạm vi sử dụng hệ thống khác nhau nên cần có cơ chế kiểm soát quyền truy cập phù hợp. Các thao tác quan trọng của nhân viên cũng cần được ghi nhận để hỗ trợ việc kiểm tra và truy vết khi cần thiết.
+Đối với hội viên, nếu không có giao diện riêng thì việc xem thông tin gói tập, lịch sử check-in, thanh toán hoặc kế hoạch tập luyện vẫn phải thông qua nhân viên. Vì vậy, hệ thống mới cần cung cấp một giao diện riêng để hội viên chủ động truy cập các thông tin thuộc phạm vi cá nhân. Đồng thời, chức năng AI Workout được đưa vào hệ thống nhằm hỗ trợ quá trình xây dựng kế hoạch tập luyện thay vì chỉ tập trung vào các nghiệp vụ quản lý.
+Quy trình nghiệp vụ hiện tại
+Quy trình nghiệp vụ hiện tại của trung tâm thể hình được thực hiện chủ yếu thông qua nhân viên và người quản lý trong quá trình tiếp nhận, quản lý và chăm sóc hội viên. Khi có khách hàng có nhu cầu đăng ký tập luyện, nhân viên tiếp nhận thông tin cơ bản của khách hàng như họ tên, số điện thoại, email và các thông tin liên quan. Sau khi kiểm tra nhu cầu sử dụng dịch vụ, nhân viên tư vấn các gói tập phù hợp, cung cấp thông tin về thời hạn, quyền lợi và mức phí của từng gói. Khi khách hàng lựa chọn gói tập, nhân viên tiến hành tạo thông tin hội viên và thực hiện bước thanh toán. Sau khi thanh toán được xác nhận, thông tin gói tập và thời hạn sử dụng được ghi nhận để làm cơ sở quản lý quá trình tập luyện của hội viên.
+Trong quá trình hội viên sử dụng dịch vụ, mỗi lần đến trung tâm, nhân viên thực hiện kiểm tra thông tin hội viên và ghi nhận lần đến tập. Thông tin check-in được sử dụng để theo dõi lịch sử tập luyện và tình trạng sử dụng dịch vụ của hội viên. Khi gói tập gần hết hạn hoặc đã hết hạn, nhân viên kiểm tra lại trạng thái gói của hội viên và liên hệ để tư vấn gia hạn nếu hội viên có nhu cầu tiếp tục sử dụng dịch vụ. Trường hợp hội viên thực hiện gia hạn, nhân viên cập nhật lại thông tin gói tập và thực hiện thanh toán tương ứng. Nếu hội viên không tiếp tục gia hạn, trạng thái sử dụng dịch vụ được cập nhật theo tình trạng thực tế của hội viên.
+Bên cạnh nghiệp vụ quản lý hội viên, nhân viên còn thực hiện quản lý thông tin các gói tập và thông tin huấn luyện viên. Khi trung tâm có gói tập mới hoặc cần thay đổi thông tin gói tập, nhân viên hoặc người quản lý thực hiện cập nhật thông tin gói, bao gồm tên gói, thời hạn và mức phí. Đối với huấn luyện viên, thông tin cá nhân, chuyên môn và tình trạng hoạt động được ghi nhận để phục vụ việc quản lý và cung cấp thông tin cho hội viên khi cần thiết.
+Đối với khách hàng tiềm năng, khi trung tâm tiếp nhận thông tin từ khách hàng có nhu cầu tìm hiểu dịch vụ nhưng chưa đăng ký gói tập, nhân viên ghi nhận thông tin khách hàng và nhu cầu ban đầu. Sau đó nhân viên thực hiện tư vấn, liên hệ và cập nhật tình trạng chăm sóc khách hàng. Nếu khách hàng quyết định đăng ký, thông tin được chuyển sang quá trình tạo hội viên và đăng ký gói tập. Nếu khách hàng chưa có nhu cầu, nhân viên tiếp tục lưu thông tin để phục vụ việc chăm sóc và liên hệ trong những lần tiếp theo.
+Đối với hoạt động thanh toán, khi hội viên đăng ký mới, gia hạn hoặc thay đổi gói tập có phát sinh khoản tiền cần thanh toán, nhân viên tạo thông tin giao dịch tương ứng. Nhân viên kiểm tra phương thức thanh toán và xác nhận kết quả thanh toán. Sau khi giao dịch hoàn tất, thông tin thanh toán được ghi nhận cùng với hội viên và gói tập tương ứng để phục vụ việc tra cứu và quản lý doanh thu của trung tâm.
+Người quản lý thực hiện theo dõi tình hình hoạt động của trung tâm thông qua các thông tin về số lượng hội viên, tình trạng gói tập, doanh thu, check-in, khách hàng tiềm năng và hoạt động của nhân viên. Khi cần kiểm tra hoặc xử lý một nghiệp vụ, người quản lý dựa trên các thông tin đã được nhân viên ghi nhận để đưa ra hướng xử lý phù hợp. Đồng thời, các hoạt động của nhân viên cần được ghi nhận để có thể kiểm tra lại quá trình xử lý khi phát sinh vấn đề.
+Có thể khái quát quy trình nghiệp vụ hiện tại của trung tâm như sau: khi khách hàng có nhu cầu sử dụng dịch vụ, nhân viên tiếp nhận và ghi nhận thông tin khách hàng → tư vấn gói tập → khách hàng lựa chọn gói → nhân viên tạo thông tin hội viên → thực hiện thanh toán → xác nhận giao dịch → kích hoạt và ghi nhận gói tập cho hội viên → hội viên sử dụng dịch vụ và thực hiện check-in trong mỗi lần đến tập → nhân viên theo dõi tình trạng sử dụng gói → khi gói gần hết hạn, nhân viên liên hệ tư vấn gia hạn → nếu hội viên đồng ý, thực hiện gia hạn và thanh toán → cập nhật lại thông tin gói và giao dịch. Trong trường hợp khách hàng chưa đăng ký, thông tin được lưu dưới dạng khách hàng tiềm năng để tiếp tục chăm sóc. Song song với các nghiệp vụ trên, người quản lý theo dõi hội viên, gói tập, huấn luyện viên, giao dịch, doanh thu và hoạt động của nhân viên để phục vụ công tác quản lý trung tâm.
+Quy trình nghiệp vụ đề xuất
+Quy trình nghiệp vụ đề xuất được xây dựng trên cơ sở số hóa các hoạt động quản lý và vận hành của trung tâm thể hình thông qua website. Hệ thống tập trung thông tin về hội viên, gói tập, huấn luyện viên, khách hàng tiềm năng, check-in, giao dịch, bài tập và các hoạt động liên quan vào một hệ thống thống nhất. Mỗi người sử dụng được cung cấp giao diện và quyền hạn phù hợp với vai trò của mình. Admin chịu trách nhiệm quản trị toàn bộ hệ thống, Staff thực hiện các nghiệp vụ vận hành được phân quyền, trong khi Hội viên có thể chủ động theo dõi và sử dụng các dịch vụ được cung cấp trên tài khoản cá nhân.
+Khi người dùng truy cập website, hệ thống yêu cầu đăng nhập và thực hiện xác thực tài khoản. Sau khi đăng nhập thành công, hệ thống xác định vai trò của người dùng và chuyển đến giao diện tương ứng. Admin được truy cập các chức năng quản trị và theo dõi toàn bộ hoạt động của trung tâm. Staff được sử dụng các chức năng nghiệp vụ theo quyền được Admin cấp. Hội viên được truy cập các chức năng liên quan đến thông tin cá nhân, gói tập, lịch sử check-in, thanh toán, bài tập, kế hoạch tập luyện và AI Workout.
+Đối với quá trình tiếp nhận hội viên, Staff có thể trực tiếp tạo mới thông tin hội viên trên hệ thống sau khi tiếp nhận và tư vấn cho khách hàng. Các thông tin cần thiết được nhập vào biểu mẫu và hệ thống kiểm tra tính hợp lệ trước khi lưu. Khi hội viên lựa chọn gói tập, Staff lựa chọn gói tương ứng và tạo giao dịch thanh toán. Sau khi giao dịch được xác nhận hoàn tất, hệ thống cập nhật trạng thái thanh toán và thông tin gói tập của hội viên. Các dữ liệu này được lưu tập trung và có thể được tra cứu lại khi cần thiết.
+Trong quá trình hội viên sử dụng dịch vụ, mỗi lần check-in được hệ thống ghi nhận và lưu lại lịch sử. Thông tin check-in có thể được sử dụng để theo dõi mức độ sử dụng dịch vụ của từng hội viên. Đồng thời, hệ thống tự động theo dõi trạng thái và thời hạn của gói tập. Khi gói tập sắp hết hạn hoặc hết hạn, hệ thống có thể phát sinh thông báo để nhân viên thực hiện chăm sóc hoặc gửi thông tin đến hội viên theo quy trình được thiết lập.
+Khi hội viên có nhu cầu gia hạn, hội viên có thể gửi yêu cầu gia hạn thông qua tài khoản cá nhân. Thông tin yêu cầu được hệ thống ghi nhận để Staff tiếp nhận và xử lý. Sau khi xác định gói tập cần gia hạn, hệ thống tạo thông tin giao dịch tương ứng. Khi thanh toán được xác nhận, thông tin gói tập được cập nhật và hội viên tiếp tục sử dụng dịch vụ theo thời hạn mới.
+Đối với khách hàng tiềm năng, Staff có thể tạo và quản lý thông tin Leads trên hệ thống. Thông tin về khách hàng, nhu cầu, tình trạng tư vấn và kết quả chăm sóc được cập nhật trong quá trình liên hệ. Khi khách hàng quyết định đăng ký, Staff có thể chuyển sang quy trình tạo hội viên và đăng ký gói tập. Việc tập trung thông tin Leads giúp Staff theo dõi được quá trình chăm sóc và hạn chế tình trạng bỏ sót khách hàng.
+Bên cạnh các nghiệp vụ quản lý, hệ thống cung cấp chức năng AI Workout nhằm hỗ trợ hội viên xây dựng kế hoạch tập luyện. Hội viên cung cấp các thông tin và nhu cầu liên quan đến việc tập luyện, hệ thống tiến hành phân tích dữ liệu đầu vào và đưa ra đề xuất bài tập, lịch tập phù hợp với thông tin được cung cấp. Kế hoạch sau khi được tạo có thể được hội viên xem lại, lưu lại và in lịch tập khi cần. Chức năng AI được sử dụng với mục đích hỗ trợ tham khảo trong quá trình tập luyện và không thay thế cho tư vấn chuyên môn y tế hoặc huấn luyện chuyên nghiệp.
+Trong quá trình vận hành, Admin có thể theo dõi dữ liệu tổng hợp thông qua Dashboard và các báo cáo của hệ thống. Các thông tin về hội viên, gói tập, giao dịch, check-in, khách hàng tiềm năng và hoạt động của nhân viên được tổng hợp để hỗ trợ công tác quản lý. Hệ thống đồng thời ghi nhận hoạt động của người dùng theo quyền hạn nhằm phục vụ việc kiểm tra và truy vết khi cần thiết. Cơ chế phân quyền giúp hạn chế việc người dùng truy cập hoặc thay đổi những chức năng không thuộc phạm vi trách nhiệm của mình.
+Đối tượng sử dụng hệ thống
+Hệ thống được xây dựng với ba nhóm đối tượng sử dụng chính là Admin, Staff và Hội viên. Mỗi đối tượng có phạm vi sử dụng và quyền hạn khác nhau nhằm phù hợp với vai trò trong hoạt động của trung tâm.
+Admin là đối tượng có quyền quản trị cao nhất trong hệ thống. Admin thực hiện quản lý tài khoản và nhân viên, phân quyền sử dụng hệ thống, quản lý thông tin hội viên, gói tập, huấn luyện viên, khách hàng tiềm năng, bài tập và giao dịch. Admin đồng thời theo dõi Dashboard, báo cáo, nhật ký hoạt động và các thông tin tổng hợp phục vụ quản lý trung tâm.
+Staff là đối tượng trực tiếp thực hiện các nghiệp vụ vận hành hằng ngày. Staff có thể tiếp nhận và quản lý thông tin hội viên, khách hàng tiềm năng, gói tập, huấn luyện viên, bài tập, giao dịch và check-in trong phạm vi quyền hạn được cấp. Staff cũng có thể theo dõi các thông tin cần thiết trên Dashboard, xử lý các yêu cầu của hội viên và thực hiện các nghiệp vụ chăm sóc khách hàng.
+Hội viên là đối tượng sử dụng dịch vụ của trung tâm và truy cập vào hệ thống thông qua tài khoản cá nhân. Hội viên có thể xem và cập nhật thông tin cá nhân, theo dõi gói tập và trạng thái gói, xem lịch sử check-in, theo dõi thông tin thanh toán, xem thông tin huấn luyện viên, bài tập và kế hoạch tập luyện. Ngoài ra, hội viên có thể sử dụng chức năng AI Workout, in lịch tập và gửi yêu cầu gia hạn gói tập thông qua hệ thống.
+Nhu cầu của người sử dụng
+Đối với Admin, nhu cầu chính là quản lý tập trung toàn bộ hoạt động của trung tâm và kiểm soát quyền sử dụng hệ thống của nhân viên. Admin cần có khả năng theo dõi số lượng hội viên, tình trạng gói tập, doanh thu, giao dịch, check-in và các hoạt động phát sinh trong quá trình vận hành. Hệ thống cần cung cấp thông tin tổng hợp và báo cáo để Admin có thể theo dõi tình hình hoạt động, đồng thời hỗ trợ kiểm tra lịch sử thao tác của nhân viên khi cần thiết.
+Đối với Staff, nhu cầu chính là thực hiện nhanh chóng và chính xác các nghiệp vụ hằng ngày. Staff cần có khả năng quản lý thông tin hội viên, tiếp nhận khách hàng tiềm năng, tư vấn và đăng ký gói tập, xử lý giao dịch, ghi nhận check-in, theo dõi tình trạng gói tập và thực hiện chăm sóc hội viên. Các chức năng được cung cấp cho Staff phải phù hợp với quyền hạn được Admin phân công nhằm đảm bảo an toàn dữ liệu và hạn chế thao tác ngoài phạm vi trách nhiệm.
+Đối với Hội viên, nhu cầu chủ yếu là có thể chủ động theo dõi thông tin và sử dụng các dịch vụ của trung tâm thông qua tài khoản cá nhân. Hội viên cần xem được hồ sơ cá nhân, thông tin và trạng thái gói tập, lịch sử check-in, thông tin thanh toán, huấn luyện viên, bài tập và kế hoạch tập luyện. Ngoài ra, hội viên có nhu cầu nhận thông báo, đăng ký gia hạn gói tập và sử dụng AI Workout để được hỗ trợ xây dựng kế hoạch tập luyện phù hợp với thông tin đã cung cấp.
+Mô tả quy trình nghiệp vụ đề xuất
+Quy trình nghiệp vụ đề xuất bắt đầu khi người dùng truy cập website và thực hiện đăng nhập. Hệ thống tiếp nhận thông tin đăng nhập, kiểm tra tài khoản và xác định vai trò của người dùng. Nếu thông tin hợp lệ, hệ thống cho phép truy cập và hiển thị giao diện tương ứng. Nếu thông tin không hợp lệ hoặc tài khoản chưa được phép sử dụng, hệ thống thông báo để người dùng thực hiện lại hoặc chờ xử lý theo quy định.
+Đối với nghiệp vụ quản lý hội viên, Staff tiếp nhận thông tin khách hàng và nhập thông tin vào hệ thống. Hệ thống kiểm tra dữ liệu, lưu thông tin hội viên và tạo hồ sơ tương ứng. Khi hội viên đăng ký gói tập, Staff lựa chọn gói tập, tạo giao dịch và thực hiện thanh toán. Sau khi thanh toán được xác nhận, hệ thống cập nhật giao dịch và kích hoạt gói tập. Toàn bộ thông tin được lưu vào cơ sở dữ liệu để có thể sử dụng cho các nghiệp vụ tiếp theo.
+Khi hội viên đến trung tâm, Staff thực hiện check-in và hệ thống ghi nhận thời điểm thực hiện. Lịch sử check-in được liên kết với tài khoản hội viên để hội viên có thể theo dõi lại quá trình tập luyện của mình. Đồng thời, hệ thống kiểm tra trạng thái gói tập để đảm bảo thông tin sử dụng dịch vụ được cập nhật theo thời gian.
+Khi gói tập gần hết hạn, hệ thống có thể tạo thông báo để Staff thực hiện chăm sóc hoặc thông báo đến hội viên. Hội viên có thể xem thông tin gói và gửi yêu cầu gia hạn. Staff tiếp nhận yêu cầu, kiểm tra thông tin và thực hiện xử lý giao dịch. Sau khi thanh toán được xác nhận, hệ thống cập nhật thời hạn và trạng thái gói tập mới.
+Đối với AI Workout, hội viên truy cập chức năng AI và cung cấp thông tin liên quan đến nhu cầu tập luyện. Hệ thống xử lý dữ liệu đầu vào và đưa ra các đề xuất bài tập, sau đó xây dựng kế hoạch tập luyện tương ứng. Hội viên có thể xem kế hoạch được tạo, lưu kế hoạch và in lịch tập để sử dụng trong quá trình tập luyện.
+Trong toàn bộ quá trình vận hành, các thao tác được thực hiện theo quyền của từng tài khoản và được hệ thống ghi nhận. Admin có thể theo dõi dữ liệu tổng hợp, báo cáo và nhật ký hoạt động để kiểm soát quá trình vận hành. Các thông báo liên quan đến hội viên, giao dịch, check-in hoặc các hoạt động cần xử lý được hệ thống cung cấp cho đúng đối tượng sử dụng.
+Yêu cầu đối với hệ thống mới
+Yêu cầu nghiệp vụ
+Hệ thống mới phải đáp ứng yêu cầu quản lý tập trung các hoạt động chính của trung tâm thể hình trên một nền tảng thống nhất. Hệ thống cần hỗ trợ quá trình tiếp nhận và quản lý hội viên, quản lý khách hàng tiềm năng, quản lý gói tập, quản lý huấn luyện viên, ghi nhận check-in, quản lý giao dịch và thanh toán, quản lý bài tập, theo dõi hoạt động của nhân viên và cung cấp các thông tin tổng hợp phục vụ quản lý. Các nghiệp vụ phải được thực hiện theo đúng vai trò của từng người sử dụng, trong đó Admin có quyền quản trị và phân quyền, Staff thực hiện các nghiệp vụ được giao và Hội viên sử dụng các chức năng liên quan đến tài khoản cá nhân và dịch vụ của mình.
+Hệ thống phải đảm bảo thông tin phát sinh trong quá trình vận hành được lưu trữ tập trung và có thể tra cứu khi cần thiết. Các thay đổi liên quan đến hội viên, gói tập, giao dịch và các nghiệp vụ quan trọng cần được ghi nhận để phục vụ việc theo dõi. Hệ thống cũng cần hỗ trợ quá trình chăm sóc khách hàng thông qua quản lý Leads, thông báo và các thông tin liên quan đến thời hạn sử dụng gói tập. Bên cạnh đó, chức năng AI Workout được tích hợp nhằm hỗ trợ hội viên trong việc xây dựng kế hoạch tập luyện dựa trên nhu cầu và thông tin được cung cấp.
+Yêu cầu chức năng
+Hệ thống phải cung cấp chức năng đăng ký, đăng nhập và xác thực tài khoản, đồng thời kiểm soát quyền truy cập dựa trên vai trò của người sử dụng. Admin phải có chức năng quản lý tài khoản, quản lý nhân viên, duyệt tài khoản và phân quyền sử dụng hệ thống. Hệ thống phải cung cấp chức năng quản lý hội viên cho phép thêm, xem, cập nhật và xử lý thông tin hội viên theo quyền được cấp.
+Hệ thống phải hỗ trợ quản lý gói tập, bao gồm thông tin gói, thời hạn, mức phí và trạng thái sử dụng. Hệ thống phải hỗ trợ quản lý thông tin huấn luyện viên, khách hàng tiềm năng và bài tập. Đối với Leads, hệ thống phải cho phép ghi nhận thông tin, cập nhật trạng thái và theo dõi quá trình chăm sóc. Đối với hội viên, hệ thống phải cho phép ghi nhận và tra cứu lịch sử check-in.
+Hệ thống phải hỗ trợ quản lý giao dịch và thanh toán, trong đó thông tin giao dịch phải được liên kết với hội viên và gói tập tương ứng. Hệ thống phải cung cấp Dashboard và báo cáo để Admin và Staff theo dõi các số liệu phù hợp với quyền hạn. Hệ thống cũng phải cung cấp chức năng thông báo và ghi nhận nhật ký hoạt động nhằm hỗ trợ quá trình quản lý và kiểm tra nghiệp vụ.
+Đối với Hội viên, hệ thống phải cung cấp giao diện riêng để xem và cập nhật thông tin cá nhân, xem gói tập và trạng thái gói, xem lịch sử check-in, xem thông tin thanh toán, xem thông tin huấn luyện viên, bài tập và kế hoạch tập luyện. Hội viên phải có khả năng gửi yêu cầu gia hạn gói tập, nhận thông báo và sử dụng chức năng AI Workout. Chức năng AI Workout phải hỗ trợ phân tích nhu cầu, đề xuất bài tập và tạo kế hoạch tập luyện để hội viên có thể xem, lưu và in lịch tập.
+Yêu cầu phi chức năng
+Hệ thống phải đảm bảo tính bảo mật đối với tài khoản và dữ liệu của người sử dụng. Việc truy cập các chức năng phải được kiểm soát theo vai trò và quyền hạn, tránh trường hợp người dùng có thể thực hiện các thao tác ngoài phạm vi được cấp. Thông tin xác thực của tài khoản phải được bảo vệ và các dữ liệu quan trọng phải được lưu trữ an toàn.
+Hệ thống cần có giao diện rõ ràng, dễ sử dụng và phù hợp với từng nhóm người dùng. Các chức năng phải được bố trí hợp lý để Admin và Staff có thể thực hiện nghiệp vụ nhanh chóng, đồng thời Hội viên có thể dễ dàng tìm kiếm thông tin về tài khoản, gói tập và quá trình tập luyện. Các thông báo lỗi và kết quả xử lý cần được hiển thị rõ ràng để người dùng biết được trạng thái của thao tác.
+Hệ thống phải đảm bảo tính chính xác và nhất quán của dữ liệu. Khi thông tin được thêm mới, cập nhật hoặc xóa theo nghiệp vụ, dữ liệu phải được xử lý thống nhất giữa các chức năng có liên quan. Thông tin về hội viên, gói tập, giao dịch, check-in và các dữ liệu nghiệp vụ khác phải được lưu trữ lâu dài trên hệ thống và không phụ thuộc vào dữ liệu tạm thời trên trình duyệt.
+Hệ thống cần có khả năng hoạt động ổn định trong quá trình sử dụng và đáp ứng được nhiều thao tác nghiệp vụ đồng thời trong phạm vi quy mô của trung tâm. Thời gian phản hồi của các thao tác thông thường cần được duy trì ở mức phù hợp để không gây gián đoạn quá trình sử dụng. Hệ thống cũng cần có khả năng bảo trì và mở rộng để có thể bổ sung hoặc điều chỉnh chức năng khi nghiệp vụ của trung tâm thay đổi.
+Ngoài ra, hệ thống phải đảm bảo khả năng truy vết đối với các nghiệp vụ quan trọng. Các thao tác do Admin và Staff thực hiện cần được ghi nhận để có thể xác định tài khoản thực hiện và thời điểm thao tác. Điều này giúp hỗ trợ việc kiểm tra dữ liệu, xử lý sai sót và nâng cao khả năng quản lý trong quá trình vận hành hệ thống.
+Mô hình hệ thống
+Sơ đồ phân rã chức năng
+
+Hình 2.1. Sơ đồ phân rã chức năng
+Đặc tả chức năng
+Đặc tả chức năng hệ thống được xây dựng dựa trên sơ đồ phân rã chức năng, nhằm mô tả cụ thể mục đích và nội dung xử lý của từng nhóm chức năng trong website quản lý trung tâm thể hình. Các chức năng được phân chia theo từng nhóm nghiệp vụ và được thực hiện tùy theo quyền hạn của Admin, Staff và Hội viên.
+Bảng 2.1. Đặc tả quản lý tài khoản và phân quyền
+Mã 
+Chức năng
+Đặc tả
+1.1.1
+Đăng ký tài  khoản
+Cho phép người dùng tạo tài khoản bằng cách cung cấp các thông tin cần thiết. Hệ thống kiểm tra tính hợp lệ của dữ liệu trước khi tạo tài khoản.
+1.1.2
+Đăng nhập
+Cho phép người dùng nhập thông tin tài khoản để xác thực và truy cập hệ thống. Sau khi đăng nhập, hệ thống xác định vai trò để hiển thị giao diện và chức năng tương ứng.
+1.1.3
+Đăng xuất
+Cho phép người dùng kết thúc phiên đăng nhập hiện tại.
+1.1.4
+Quên mật khẩu
+Hỗ trợ người dùng thực hiện quy trình khôi phục mật khẩu khi không nhớ mật khẩu tài khoản.
+1.2.1
+Thêm nhân viên
+Admin tạo mới thông tin nhân viên và tài khoản tương ứng trên hệ thống.
+1.2.2
+Xem thông tin nhân viên
+Cho phép Admin xem danh sách và thông tin chi tiết của nhân viên.
+1.2.3
+Cập nhật thông tin nhân viên
+Cho phép Admin thay đổi thông tin nhân viên khi có sự thay đổi.
+1.2.4
+Xóa nhân viên
+Cho phép Admin thực hiện xóa hoặc ngừng sử dụng thông tin nhân viên theo quy định của hệ thống.
+1.3.1
+Duyệt tài khoản
+Admin kiểm tra và phê duyệt tài khoản trước khi tài khoản được phép sử dụng các chức năng tương ứng.
+1.3.2
+Phân quyền nhân viên
+Admin thiết lập quyền truy cập chức năng cho từng nhân viên.
+1.3.3
+Quản lý quyền truy cập
+Hệ thống kiểm soát các chức năng mà từng tài khoản được phép truy cập dựa trên quyền đã được cấp.
+
+
+Bảng 2.2. Đặc tả quản lý hội viên
+Mã 
+Chức năng
+Đặc tả
+2.1.1
+Thêm hội viên
+Cho phép Admin hoặc Staff tạo hồ sơ hội viên mới và lưu thông tin vào hệ thống.
+2.1.2
+Xem thông tin hội viên
+Hiển thị danh sách và thông tin chi tiết của hội viên.
+2.1.3
+Cập nhật thông tin hội viên
+Cho phép cập nhật các thông tin của hội viên khi cần thiết.
+2.1.4
+Xóa hội viên
+Cho phép người có quyền thực hiện xóa hoặc xử lý ngừng sử dụng hồ sơ hội viên theo nghiệp vụ.
+2.2.1
+Xem thông tin gói tập
+Cho phép tra cứu gói tập mà hội viên đang hoặc đã sử dụng.
+2.2.2
+Theo dõi trạng thái gói tập
+Theo dõi trạng thái và thời hạn sử dụng của gói tập.
+2.2.3
+Gia hạn gói tập
+Cho phép xử lý yêu cầu gia hạn và cập nhật thời hạn gói sau khi hoàn tất nghiệp vụ
+2.2.4
+Thay đổi gói tập
+Cho phép xử lý việc thay đổi gói tập theo chính sách của trung tâm.
+2.3.1
+Ghi nhận check-in
+Ghi nhận lượt đến tập của hội viên và lưu thời điểm check-in.
+2.3.2
+Xem lịch sử check-in
+Cho phép tra cứu các lần check-in trước đó của hội viên.
+2.3.3
+Theo dõi tần suất tập luyện
+Tổng hợp lịch sử check-in để theo dõi mức độ sử dụng dịch vụ của hội viên.
+2.4.1
+Xem hồ sơ cá nhân
+Hội viên xem thông tin cá nhân của tài khoản.
+2.4.2
+Cập nhật thông tin cá nhân
+Hội viên cập nhật những thông tin cá nhân được phép thay đổi.
+
+Bảng 2.3. Đặc tả quản lý gói tập
+Mã 
+Chức năng
+Đặc tả
+3.1.1
+Thêm gói tập
+Cho phép người có quyền tạo gói tập mới với thông tin và mức phí tương ứng.
+3.1.2
+Xem thông tin gói tập
+Hiển thị danh sách và thông tin chi tiết của các gói tập.
+3.1.3
+Cập nhật gói tập
+Cho phép thay đổi thông tin gói tập theo nghiệp vụ.
+3.1.4
+Xóa gói tập
+Cho phép xử lý xóa hoặc ngừng cung cấp gói tập.
+3.2.1
+Theo dõi gói đang hoạt động
+Tra cứu các gói đang được hội viên sử dụng.
+3.2.2
+Theo dõi gói hết hạn
+Xác định các gói đã hết thời hạn sử dụng.
+3.2.3
+Theo dõi gói tạm dừng
+Theo dõi các gói hoặc trạng thái sử dụng đang được tạm dừng.
+3.3.1
+Đăng ký gói tập
+Thực hiện đăng ký gói tập cho hội viên.
+3.3.2
+Gia hạn gói tập
+Thực hiện gia hạn gói tập khi hội viên có nhu cầu.
+3.3.3
+Thay đổi gói tập
+Xử lý việc chuyển đổi gói tập theo quy định của trung tâm.
+
+Bảng 2.4. Đặc tả quản lý PT
+Mã 
+Chức năng
+Đặc tả
+4.1.1
+Thêm PT
+Thêm thông tin huấn luyện viên vào hệ thống.
+4.1.2
+Xem thông tin PT
+Hiển thị danh sách và thông tin chi tiết của huấn luyện viên.
+4.1.3
+Cập nhật thông tin PT
+Cập nhật thông tin cá nhân, chuyên môn và thông tin liên quan của PT.
+4.1.4
+Xóa PT
+Cho phép người có quyền xử lý xóa hoặc ngừng hoạt động của PT.
+4.2.1
+Theo dõi PT đang hoạt động
+Hiển thị các PT đang trong trạng thái hoạt động.
+4.2.2
+Theo dõi PT ngừng hoạt động
+Theo dõi các PT không còn hoạt động.
+4.3.1
+Tìm kiếm PT
+Cho phép tìm kiếm PT theo thông tin phù hợp.
+4.3.2
+Xem thông tin chi tiết PT
+Hiển thị đầy đủ thông tin của PT được lựa chọn.
+
+Bảng 2.5. Đặc tả quản lý Leads và chăm sóc khách hàng
+Mã 
+Chức năng
+Đặc tả
+5.1.1
+Thêm Lead
+Ghi nhận thông tin khách hàng tiềm năng vào hệ thống.
+5.1.2
+Xem thông tin Lead
+Hiển thị danh sách và thông tin chi tiết của Lead.
+5.1.3
+Cập nhật Lead
+Cập nhật thông tin và tình trạng của khách hàng tiềm năng.
+5.1.4
+Xóa Lead
+Cho phép người có quyền xử lý xóa thông tin Lead.
+5.2.1
+Theo dõi Lead mới
+Theo dõi các khách hàng tiềm năng mới được ghi nhận.
+5.2.2
+Cập nhật trạng thái Lead
+Thay đổi trạng thái Lead theo kết quả tư vấn và chăm sóc.
+5.2.3
+Theo dõi Lead đã chuyển đổi
+Theo dõi các Lead đã chuyển thành hội viên.
+5.3.1
+Ghi nhận lịch sử chăm sóc
+Lưu lại thông tin các lần liên hệ và chăm sóc khách hàng.
+5.3.2
+Theo dõi lịch sử liên hệ
+Tra cứu quá trình liên hệ với từng khách hàng.
+5.3.3
+Cập nhật kết quả chăm sóc
+Ghi nhận kết quả sau mỗi lần chăm sóc hoặc tư vấn.
+
+Bảng 2.6. Đặc tả quản lý giao dịch và thanh toán
+Mã 
+Chức năng
+Đặc tả
+6.1.1
+Tạo giao dịch
+Tạo giao dịch tương ứng với đăng ký, gia hạn hoặc thay đổi gói tập.
+6.1.2
+Xem thông tin giao dịch
+Hiển thị thông tin chi tiết của giao dịch.
+6.1.3
+Cập nhật trạng thái giao dịch
+Cập nhật trạng thái giao dịch trong quá trình xử lý thanh toán.
+6.1.4
+Tra cứu giao dịch
+Cho phép tìm kiếm và tra cứu các giao dịch theo thông tin phù hợp.
+6.2.1
+Thanh toán tiền mặt
+Ghi nhận và xác nhận giao dịch thanh toán bằng tiền mặt.
+6.2.2
+Thanh toán chuyển khoản
+Hỗ trợ hiển thị thông tin thanh toán và ghi nhận kết quả chuyển khoản.
+6.2.3
+Thanh toán bằng thẻ
+Hỗ trợ quy trình thanh toán bằng thẻ và ghi nhận kết quả giao dịch.
+6.3.1
+Xem lịch sử thanh toán
+Cho phép tra cứu lịch sử thanh toán của hội viên.
+6.3.2
+Tra cứu thanh toán của hội viên
+Tìm kiếm thông tin thanh toán theo hội viên hoặc giao dịch.
+
+Bảng 2.7. Đặc tả quản lý bài tập và AI Workout
+Mã 
+Chức năng
+Đặc tả
+7.1.1
+Thêm bài tập
+Thêm bài tập mới vào cơ sở dữ liệu bài tập.
+7.1.2
+Xem thông tin bài tập
+Hiển thị thông tin và hướng dẫn của bài tập.
+7.1.3
+Cập nhật bài tập
+Cập nhật thông tin bài tập khi cần thiết.
+7.1.4
+Xóa bài tập
+Cho phép người có quyền xử lý xóa bài tập.
+7.1.5
+Tìm kiếm bài tập
+Tìm kiếm bài tập theo tên hoặc các thông tin liên quan.
+7.2.1
+Xem kế hoạch tập luyện
+Hội viên xem kế hoạch tập luyện đã được tạo.
+7.2.2
+Lưu kế hoạch tập luyện
+Lưu kế hoạch để hội viên có thể sử dụng và xem lại.
+7.2.3
+In lịch tập
+Cho phép hội viên in kế hoạch tập luyện dưới dạng lịch tập.
+7.3.1
+Nhập nhu cầu tập luyện
+Hội viên cung cấp thông tin và nhu cầu liên quan đến việc tập luyện.
+7.3.2
+Phân tích nhu cầu
+Hệ thống phân tích dữ liệu đầu vào để xác định nhu cầu tập luyện.
+7.3.3
+Đề xuất bài tập
+Hệ thống lựa chọn và đề xuất các bài tập phù hợp với thông tin đầu vào.
+7.3.4
+Tạo kế hoạch tập luyện
+Hệ thống xây dựng kế hoạch tập luyện dựa trên kết quả phân tích và bài tập được đề xuất.
+
+Bảng 2.8. Đặc tả DashBoard, báo cáo và hệ thống 
+Mã 
+Chức năng
+Đặc tả
+8.1.1
+Thống kê hội viên
+Tổng hợp thông tin và số lượng hội viên phục vụ theo dõi hoạt động
+8.1.2
+Thống kê gói tập
+Tổng hợp tình trạng và số lượng gói tập.
+8.1.3
+Thống kê doanh thu
+Tổng hợp thông tin doanh thu từ các giao dịch đã ghi nhận.
+8.1.4
+Thống kê check-in
+Tổng hợp dữ liệu check-in của hội viên.
+8.2.1
+Báo cáo hội viên
+Cung cấp thông tin tổng hợp phục vụ quản lý hội viên.
+8.2.2
+Báo cáo doanh thu
+Tổng hợp dữ liệu giao dịch và doanh thu theo các tiêu chí phù hợp.
+8.2.3
+Báo cáo hoạt động
+Tổng hợp các hoạt động phát sinh trong hệ thống.
+8.3.1
+Xem thông báo
+Cho phép người dùng xem các thông báo được gửi đến tài khoản.
+8.3.2
+Quản lý thông báo
+Quản lý nội dung và trạng thái thông báo theo quyền hạn.
+8.3.3
+Gửi thông báo
+Cho phép gửi thông báo đến đối tượng phù hợp.
+8.4.1
+Xem nhật ký hoạt động
+Hiển thị lịch sử thao tác của người dùng trên hệ thống.
+8.4.2
+Tra cứu hoạt động
+Cho phép tìm kiếm và kiểm tra các hoạt động đã được ghi nhận.
+8.5.1
+Xem cài đặt
+Hiển thị các thông tin cấu hình của hệ thống.
+8.5.2
+Cập nhật cài đặt
+Cho phép Admin thay đổi các thiết lập được phép cấu hình.
+
+
+Phân tích hệ thống
+Biểu đồ ca sử dụng
+Biểu đồ ca sử dụng tổng quát
+Bảng 2.9. Tác nhân hệ thống
+STT
+Tác nhân(Actor)
+Vai trò
+1
+Admin
+Quản trị toàn bộ hệ thống, quản lý tài khoản và phân quyền, quản lý dữ liệu nghiệp vụ, theo dõi báo cáo và hoạt động hệ thống.
+2
+Staff
+Thực hiện các nghiệp vụ vận hành hằng ngày như quản lý hội viên, gói tập, PT, Lead, giao dịch, check-in và chăm sóc hội viên theo quyền được cấp.
+3
+Hội viên
+Sử dụng các dịch vụ của trung tâm thông qua tài khoản cá nhân, theo dõi gói tập, check-in, thanh toán, bài tập, kế hoạch tập luyện, AI Workout và đăng ký gia hạn.
+
+
+Hình 2.2. Biểu đồ ca sử dụng tổng quát
+Biểu đồ ca sử dụng dưới góc nhìn của quản trị viên (Admin)
+
+Hình 2.3. Biểu đồ ca sử dụng dưới góc nhìn của quản trị viên
+
+Biểu đồ ca sử dụng dưới góc nhìn của nhân viên (Staff)
+
+Hình 2.4. Biểu đồ ca sử dụng dưới góc nhìn của nhân viên
+
+Biểu đồ ca sử dụng dưới góc nhìn của hội viên (Member)
+
+Hình 2.5. Biểu đồ ca sử dụng dưới góc nhìn của hội viên
+
+Biểu đồ hoạt động theo dạng Hybrid
+Biểu đồ hoạt động với chức năng đăng nhập và phân quyền
+
+Hình 2.6. Biểu đồ hoạt động với chức năng đăng nhập và phân quyền
+Biểu đồ hoạt động quản lý hội viên và đăng ký gói tập
+
+Hình 2.7. Biểu đồ hoạt động với chức năng quản lý hội viên và đăng ký gói tập
+Biểu đồ hoạt động với chức năng check-in
+
+Hình 2.8. Biểu đồ hoạt động với chức năng check-in
+Biểu đồ hoạt động gia hạn gói tập
+
+Hình 2.9. Biểu đồ hoạt động gia hạn gói tập
+Biểu đồ hoạt động quản lý Leads và chăm sóc khách hàng
+
+Hình 2.10. Biểu đồ hoạt động quản lý Leads và chăm sóc khách hàng
+
+Biểu đồ hoạt động với chức năng AI Workout
+
+Hình 2.11. Biểu đồ hoạt động với chức năng AI Workout
+Biểu đồ hoạt động với chức năng thanh toán
+
+Hình 2.12. Biểu đồ hoạt động với chức năng thanh toán
+
+Biểu đồ tuần tự
+Biểu đồ tuần tự đăng nhập và phân quyền
+
+Hình 2.13. Biểu đồ tuần tự đăng nhập và phân quyền
+
+Biểu đồ tuần tự Admin quản lý tài khoản và phân quyền
+
+Hình 2.14. Biểu đồ tuần tự Admin quản lý tài khoản và phân quyền
+Biểu đồ tuần tự quản lý hội viên và đăng ký gói tập
+
+Hình 2.15. Biểu đồ tuần tự quản lý hội viên và đăng ký gói tập
+Biểu đồ tuần tự với chức năng check-in
+
+Hình 2.16. Biểu đồ tuần tự với chức năng check-in
+
+Biểu đồ tuần tự gia hạn gói tập
+
+Hình 2.17. Biểu đồ tuần tự gia hạn gói tập
+Biểu đồ tuần tự Leads và chăm sóc khách hàng
+
+Hình 2.18. Biểu đồ tuần tự Leads và chăm sóc khách hàng
+Biểu đồ tuần tự với chức năng thanh toán
+
+Hình 2.19. Biểu đồ tuần tự với chức năng thanh toán
+
+Biểu đồ tuần tự với chức năng AI Workout
+
+Hình 2.20. Biểu đồ tuần tự với chức năng AI Workout
+
+Thiết kế cơ sở dữ liệu
+Xác định các thực thể
+Bảng 2.10. Bảng thực thể và thuộc tính
+STT
+Thực thể
+Thuộc tính
+1
+user
+id, email, passwordHash, name, phone, role, status, createdAt, updatedAt
+2
+Session
+id, userId, tokenHash, expiresAt, createdAt
+3
+Member
+id, memberCode, name, email, phone, dateOfBirth, gender, address, status, createdAt, updatedAt
+4
+GymPackage
+id, name, code, description, duration, price, status, createdAt, updatedAt
+5
+Membership
+id, memberId, packageId, startDate, endDate, status, createdAt, updatedAt
+6
+Payment
+id, memberId, membershipId, amount, paymentMethod, status, transactionCode, paidAt, createdAt, updatedAt
+7
+CheckIn
+id, memberId, method, status, checkInAt, createdAt
+8
+Lead
+id, name, phone, email, source, status, note, createdAt, updatedAt
+9
+TrainerProfile
+id, userId, specialization, experience, status, createdAt, updatedAt
+10
+CrmActivity
+id, leadId, memberId, userId, type, status, content, scheduledAt, completedAt, createdAt
+11
+Exercise
+id, name, description, muscleGroup, difficulty, equipment, goal, instructions, precautions, status, createdAt, updatedAt
+12
+GymSetting
+id, key, value, description, updatedAt
+13
+WorkoutPlan
+id, memberId, name, goal, description, createdAt, updatedAt
+14
+WorkoutDay
+id, workoutPlanId, dayNumber, name, note
+15
+WorkoutExercise
+id, workoutDayId, exerciseId, sets, reps, duration, restTime, note
+
+
+Sơ đồ thực thể liên kết
+
+Hình 2.21. Sơ đồ ERD
+Mô hình cơ sở dữ liệu quan hệ
+
+Hình 2.22. Sơ đồ RM
+Bảng 2.11. User – Tài khoản người dùng
+User
+Tài khoản người dùng
+id (UUID, PK)
+Khóa chính của tài khoản
+email (VARCHAR, UNIQUE)
+Địa chỉ email đăng nhập
+password_hash (VARCHAR)
+Mật khẩu đã mã hóa
+name (VARCHAR)
+Họ và tên người dùng
+phone (VARCHAR)
+Số điện thoại
+role (VARCHAR)
+Vai trò người dùng
+status (VARCHAR)
+Trạng thái tài khoản
+created_at (TIMESTAMP)
+Thời điểm tạo tài khoản
+updated_at (TIMESTAMP)
+Thời điểm cập nhật tài khoản
+
+Bảng 2.12. Sessions – Phiên đăng nhập
+Sessions
+Phiên đăng nhập
+id (UUID, PK)
+Khóa chính của phiên đăng nhập
+user_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng users
+token_hash (VARCHAR)
+Mã phiên đăng nhập đã được mã hóa
+expires_at (TIMESTAMP)
+Thời điểm phiên đăng nhập hết hạn
+created_at (TIMESTAMP)
+Thời điểm tạo phiên
+
+Bảng 2.13. Member – Hội viên
+Member
+Hội viên
+id (UUID, PK)
+Khóa chính của hội viên
+member_code (VARCHAR,UNIQUE)
+Mã hội viên
+name (VARCHAR)
+Họ và tên hội viên
+email (VARCHAR)
+Địa chỉ email
+phone (VARCHAR)
+Số điện thoại
+date_of_birth (DATE)
+Ngày sinh
+gender (VARCHAR)
+Giới tính
+address (VARCHAR)
+Địa chỉ
+status (VARCHAR)
+Trạng thái hội viên
+created_at (TIMESTAMP)
+Thời điểm tạo hồ sơ
+updated_at (TIMESTAMP)
+Thời điểm cập nhật hồ sơ
+
+Bảng 2.14. gym_packages – Gói tập
+Gym_packages
+Gói tập
+id (UUID, PK)
+Khóa chính của gói tập
+name (VARCHAR)
+Tên gói tập
+code (VARCHAR, UNIQUE)
+Mã gói tập
+description (TEXT)
+Mô tả gói tập
+duration (INTEGER)
+Thời hạn của gói tập
+price (DECIMAL)
+Giá gói tập
+status (VARCHAR)
+Trạng thái gói tập
+created_at (TIMESTAMP)
+Thời điểm tạo gói tập
+updated_at (TIMESTAMP)
+Thời điểm cập nhật gói tập
+
+Bảng 2.15. memberships – Đăng ký gói tập
+memberships
+Đăng ký gói tập
+id (UUID, PK)
+Khóa chính của đăng ký gói
+member_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng members
+package_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng gym_packages
+start_date (DATE)
+Ngày bắt đầu sử dụng gói
+end_date (DATE)
+Ngày kết thúc gói
+status (VARCHAR)
+Trạng thái gói của hội viên
+created_at (TIMESTAMP)
+Thời điểm tạo đăng ký
+updated_at (TIMESTAMP)
+Thời điểm cập nhật đăng ký
+
+Bảng 2.16. payments – Giao dịch thanh toán
+payments
+Giao dịch thanh toán
+id (UUID, PK)
+Khóa chính của giao dịch
+member_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng members
+membership_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng memberships
+amount (DECIMAL)
+Số tiền thanh toán
+payment_method(VARCHAR)
+Phương thức thanh toán
+status (VARCHAR)
+Trạng thái giao dịch
+transaction_code(VARCHAR)
+Mã giao dịch
+paid_at (TIMESTAMP)
+Thời điểm thanh toán thành công
+created_at (TIMESTAMP)
+Thời điểm tạo giao dịch
+updated_at (TIMESTAMP)
+Thời điểm cập nhật giao dịch
+
+Bảng 2.17. check-ins – Lịch sử check-in
+Check-ins
+Lịch sử check-in
+id (UUID, PK)
+Khóa chính của check-ins
+member_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng members
+method (VARCHAR)
+Phương thức check-in
+status (VARCHAR)
+Trạng thái check-in
+check_in_at (TIMESTAMP)
+Thời điểm check-in
+created_at (TIMESTAMP)
+Thời điểm tạo bản ghi
+
+Bảng 2.18. leads – Khách hàng tiềm năng
+leads
+Khách hàng tiềm năng
+id (UUID, PK)
+Khóa chính của leads
+name (VARCHAR)
+Họ và tên khách hàng tiềm năng
+phone (VARCHAR)
+Số điện thoại
+email (VARCHAR)
+Địa chỉ email
+source (VARCHAR)
+Nguồn khách hàng
+status (VARCHAR)
+Trạng thái Leads
+note (TEXT)
+Ghi chú
+created_at (TIMESTAMP)
+Thời điểm tạo Leads
+updated_at (TIMESTAMP)
+Thời điểm cập nhật Leads
+
+Bảng 2.19.  trainer_profiles – Thông tin huấn luyện viên
+trainer_profiles
+Thông tin huấn luyện viên
+id (UUID, PK)
+Khóa chính của hồ sơ PT
+user_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng users
+specialization (VARCHAR)
+Chuyên môn
+experience (INTEGER)
+Số năm kinh nghiệm
+status (VARCHAR)
+Trạng thái hoạt động
+created_at (TIMESTAMP)
+Thời điểm tạo hồ sơ
+updated_at (TIMESTAMP)
+Thời điểm cập nhật hồ sơ
+
+Bảng 2.20. crm_activities - Hoạt động chăm sóc khách hàng
+Crm_activities
+Hoạt động chăm sóc khách hàng
+id (UUID, PK)
+Khóa chính của hoạt động của CRM
+lead_id (UUID, FK, NULL)
+Mã hội viên
+member_id(UUID,FK,NULL)
+Khóa ngoại tham chiếu đến bảng members
+user_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng users
+type (VARCHAR)
+Loại hoạt động chăm sóc
+status (VARCHAR)
+Trạng thái hoạt động
+content (TEXT)
+Nội dung liên hệ/chăm sóc
+scheduled_at (TIMESTAMP)
+Thời gian dự kiến thực hiện
+completed_at (TIMESTAMP)
+Thời gian hoàn thành
+created_at (TIMESTAMP)
+Thời điểm tạo hoạt động
+
+Bảng 2.21. exercires – Bài tập
+exercires
+Bài tập
+id (UUID, PK)
+Khóa chính của bài tập
+name (VARCHAR)
+Tên bài tập
+description (TEXT)
+Mô tả bài tập
+muscle_group (VARCHAR)
+Nhóm cơ tác động
+difficulty (VARCHAR)
+Mức độ khó
+equipment (VARCHAR)
+Thiết bị sử dụng
+goal (VARCHAR)
+Mục tiêu tập luyện
+instructions (TEXT)
+Hướng dẫn thực hiện
+precautions (TEXT)
+Lưu ý khi thực hiện
+status (VARCHAR)
+Trạng thái gói bài tập
+created_at (TIMESTAMP)
+Thời điểm tạo bài tập
+updated_at (TIMESTAMP)
+Thời điểm cập nhật bài tập
+
+
+Bảng 2.22. gym_settings – Cài đặt hệ thống
+gym_settings
+Cài đặt hệ thống
+id (UUID, PK)
+Khóa chính của thiết lập
+key (VARCHAR, UNIQUE)
+Khóa cấu hình
+value (TEXT)
+Giá trị cấu hình
+description (TEXT)
+Mô tả thiết lập
+updated_at (TIMESTAMP)
+Thời điểm cập nhật thiết lập
+
+Bảng 2.23. workout_plans – Kế hoạch tập luyện
+workout_plans
+Kế hoạch tập luyện
+id (UUID, PK)
+Khóa chính của kế hoạch
+member_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng members
+name (VARCHAR)
+Tên kế hoạch
+goal (VARCHAR)
+Mục tiêu tập luyện
+description (TEXT)
+Mô tả kế hoạch
+created_at (TIMESTAMP)
+Thời điểm tạo kế hoạch
+updated_at (TIMESTAMP)
+Thời điểm cập nhật kế hoạch
+
+Bảng 2.24. workout_day – Ngày tập trong kế hoạch
+workout_day
+Ngày tập trong kế hoạch
+id (UUID, PK)
+Khóa chính của ngày tập
+workout_plan_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng workout_plans
+day_number (INTEGER)
+Thứ tự ngày tập
+name (VARCHAR)
+Tên ngày tập
+note (TEXT)
+Ghi chú cho ngày tập
+
+Bảng 2.25. workout_exercises – Bài tập trong ngày
+workout_ exercises
+Bài tập trong ngày
+id (UUID, PK)
+Khóa chính của bài tập trong ngày
+workout_day_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng workout_days
+exercise_id (UUID, FK)
+Khóa ngoại tham chiếu đến bảng exercises
+sets (INTEGER)
+Số hiệp
+reps (INTEGER)
+Số lần lặp
+duration (INTEGER)
+Thời lượng thực hiện
+rest_time (INTEGER)
+Thời gian nghỉ
+note (TEXT)
+Ghi chú

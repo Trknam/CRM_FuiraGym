@@ -375,7 +375,12 @@ exports.membersRoutes.patch("/", async (req, res) => {
             const txExistingUsers = await tx.user.findMany({ where: existing.user ? { id: { not: existing.user.id } } : undefined, select: { phone: true, email: true } });
             if (txExistingUsers.some((item) => (item.phone && (0, auth_1.normalizePhone)(item.phone) === phone) || (email && item.email?.trim().toLowerCase() === email)))
                 throw new Error("DUPLICATE_USER_CONTACT");
-            await tx.member.update({ where: { id }, data: { fullName, phone, email, dateOfBirth, address: body.address === undefined ? existing.address : String(body.address).trim() || null, status: nextMemberStatus } });
+            const memberWrite = await tx.member.updateMany({
+                where: { id, branchId },
+                data: { fullName, phone, email, dateOfBirth, address: body.address === undefined ? existing.address : String(body.address).trim() || null, status: nextMemberStatus },
+            });
+            if (memberWrite.count !== 1)
+                throw new Error("MEMBER_SCOPE_CHANGED");
             if (existing.user) {
                 await tx.user.update({ where: { id: existing.user.id }, data: { fullName, phone, email } });
             }
@@ -384,10 +389,12 @@ exports.membersRoutes.patch("/", async (req, res) => {
             const isNewMembership = existing.status === "INACTIVE" && Boolean(packageId);
             if (nextMemberStatus === "INACTIVE" && !isNewMembership) {
                 if (currentMembership && !isNewMembership) {
-                    await tx.membership.update({
-                        where: { id: currentMembership.id },
+                    const membershipWrite = await tx.membership.updateMany({
+                        where: { id: currentMembership.id, memberId: id },
                         data: { status: "CANCELLED" },
                     });
+                    if (membershipWrite.count !== 1)
+                        throw new Error("MEMBERSHIP_SCOPE_CHANGED");
                 }
             }
             else if (isNewMembership || (packageId && packageId !== currentMembership?.packageId)) {
@@ -411,7 +418,7 @@ exports.membersRoutes.patch("/", async (req, res) => {
                     // ngược tên gói. Membership mới ở trạng thái hủy cho đến khi thu đủ tiền.
                     if (upgradeAmount > 0) {
                         const pendingUpgrade = await tx.payment.findFirst({
-                            where: { memberId: id, status: "PENDING", note: { startsWith: "UPGRADE_PENDING:" } },
+                            where: { memberId: id, branchId, status: "PENDING", note: { startsWith: "UPGRADE_PENDING:" } },
                             select: { id: true },
                         });
                         if (pendingUpgrade)
@@ -449,15 +456,25 @@ exports.membersRoutes.patch("/", async (req, res) => {
                 else
                     await tx.membership.create({ data: { memberId: id, packageId: pkg.id, startDate, endDate, price: pkg.price, status: "ACTIVE", renewalReminderSentAt: null } });
                 if (isNewMembership) {
-                    await tx.member.update({ where: { id }, data: { status: "ACTIVE", lastInactivityReminderSentAt: null } });
+                    const reactivatedMember = await tx.member.updateMany({
+                        where: { id, branchId },
+                        data: { status: "ACTIVE", lastInactivityReminderSentAt: null },
+                    });
+                    if (reactivatedMember.count !== 1)
+                        throw new Error("MEMBER_SCOPE_CHANGED");
                 }
             }
             else if (currentMembership) {
                 // Không đổi gói thì giữ nguyên mốc thời gian hiện tại.
                 // Ngày bắt đầu/kết thúc không còn là trường người dùng chỉnh thủ công khi sửa.
-                await tx.membership.update({ where: { id: currentMembership.id }, data: { status: resolveMembershipStatus(body.membershipStatus, currentMembership.endDate, currentMembership.status), renewalReminderSentAt: null } });
+                const membershipWrite = await tx.membership.updateMany({
+                    where: { id: currentMembership.id, memberId: id },
+                    data: { status: resolveMembershipStatus(body.membershipStatus, currentMembership.endDate, currentMembership.status), renewalReminderSentAt: null },
+                });
+                if (membershipWrite.count !== 1)
+                    throw new Error("MEMBERSHIP_SCOPE_CHANGED");
             }
-            return tx.member.findUniqueOrThrow({ where: { id }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
+            return tx.member.findFirstOrThrow({ where: { id, branchId }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
         }, { isolationLevel: "Serializable" });
         await invalidate(branchId);
         await safeRecordActivity({
@@ -508,6 +525,8 @@ exports.membersRoutes.patch("/", async (req, res) => {
             return res.status(409).json({ message: "Email hoặc số điện thoại đã được tài khoản khác sử dụng." });
         if (error instanceof Error && error.message === "DUPLICATE_MEMBER_PHONE")
             return res.status(409).json({ message: "Số điện thoại hội viên đã tồn tại." });
+        if (error instanceof Error && (error.message === "MEMBER_SCOPE_CHANGED" || error.message === "MEMBERSHIP_SCOPE_CHANGED"))
+            return res.status(409).json({ message: "Hồ sơ hoặc gói tập vừa thay đổi. Vui lòng tải lại và thử lại." });
         if (isPrismaUniqueError(error) || isPrismaSerializationError(error))
             return res.status(409).json({ message: "Email hoặc số điện thoại đã được sử dụng hoặc có cập nhật đồng thời. Vui lòng tải lại." });
         if (error instanceof Error && "status" in error)

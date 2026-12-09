@@ -1,0 +1,39 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời giao dịch thanh toán
+[*] --> Pending : 01. Tạo giao dịch\n[trạng thái mặc định]
+state Pending
+state Paid
+state Cancelled
+Pending --> Paid : 02. SePay đối soát khớp duy nhất
+Pending --> Paid : 03. Nhân viên xác nhận hợp lệ
+Pending --> Cancelled : 04. Nhân viên hủy giao dịch
+Pending --> Cancelled : 05. Hủy yêu cầu nâng cấp / gia hạn
+Paid --> [*] : 06. Lưu paidAt, kết thúc xử lý
+Cancelled --> [*] : 07. Kết thúc giao dịch
+state "Đối soát SePay" as Reconcile {
+  [*] --> Querying
+  state Querying
+  state MatchFound
+  state NoMatch
+  state ManualReview
+  Querying --> MatchFound : 08. Một giao dịch khớp duy nhất
+  Querying --> NoMatch : 09. Chưa tìm thấy giao dịch
+  Querying --> ManualReview : 10. Nhiều ứng viên / bất thường
+  NoMatch --> Querying : 11. Kiểm tra lại sau
+  ManualReview --> [*] : 12. Chờ nhân viên xử lý
+  MatchFound --> [*] : 16. Kết thúc đối soát thành công
+}
+Pending --> Reconcile : 13. Yêu cầu kiểm tra thanh toán
+Reconcile --> Paid : 14. Claim cập nhật DB thành công
+Reconcile --> Pending : 15. Chưa đủ điều kiện xác nhận
+note right of Pending
+  Mọi giao dịch mới bắt đầu PENDING.
+  Không nhận trạng thái PAID do client tự gửi.
+end note
+note bottom
+  PaymentStatus trong Prisma chỉ gồm PAID, PENDING, CANCELLED.
+  EXPIRED là kết quả kiểm tra thời hạn, không phải giá trị PaymentStatus lưu.
+  Giao dịch PAID không được sửa/xóa để bảo toàn doanh thu.
+end note
+@enduml

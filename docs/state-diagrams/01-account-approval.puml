@@ -1,0 +1,27 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời phê duyệt tài khoản
+
+[*] --> Pending : 01. Đăng ký công khai
+[*] --> Active : 02. Admin tạo tài khoản trực tiếp
+state Pending
+state Active
+state Rejected
+Pending --> Active : 03. Admin phê duyệt
+Pending --> Rejected : 04. Admin từ chối
+Rejected --> Active : 05. Admin duyệt lại
+Active --> Rejected : 06. Admin cập nhật trạng thái từ chối
+note right of Pending
+  Đăng ký công khai tạo isActive = false,
+  approvalStatus = PENDING.
+end note
+note right of Active
+  Duyệt hoặc tạo trực tiếp bởi Admin đặt
+  approvalStatus = ACTIVE và isActive = true.
+end note
+note bottom
+  isActive là cờ khóa/mở truy cập độc lập.
+  Đăng nhập cần approvalStatus = ACTIVE,
+  isActive = true và thông tin xác thực hợp lệ.
+end note
+@enduml

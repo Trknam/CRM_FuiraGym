@@ -1,0 +1,36 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời Membership
+
+[*] --> Active : 01. Tạo Membership mới\n[gói tập đang ACTIVE]
+state Active
+state Expired
+state Cancelled
+
+Active --> Expired : 02. endDate < hiện tại\n[đồng bộ vòng đời]
+Expired --> Active : 03. Gia hạn thành công\n[nhân viên xác nhận thanh toán]
+Expired --> Active : 04. Điều chỉnh ngày kết thúc\n[endDate >= hiện tại]
+Active --> Cancelled : 05. Nhân viên hủy Membership
+Expired --> Cancelled : 06. Quá thời gian chờ 7 ngày\n[đồng bộ member lifecycle]
+Cancelled --> Active : 07. Nhân viên cập nhật lại\n[endDate >= hiện tại]
+Cancelled --> Expired : 08. Nhân viên cập nhật lại\n[endDate < hiện tại]
+
+note right of Active
+  Khi tạo/gia hạn, Membership được đặt ACTIVE.
+  Ngày kết thúc gia hạn tính từ ngày hiện tại
+  hoặc ngày kết thúc cũ nếu vẫn còn hiệu lực.
+end note
+
+note right of Cancelled
+  CANCELLED là trạng thái lưu trong DB.
+  Không đồng nhất với GymPackage INACTIVE:
+  gói INACTIVE chỉ ngừng bán, không tự hủy
+  Membership đã phát hành.
+end note
+
+note bottom
+  Đồng bộ có thể cập nhật ACTIVE <-> EXPIRED theo endDate.
+  Sau 7 ngày hết hạn, service chuyển các Membership
+  EXPIRED của hội viên sang CANCELLED.
+end note
+@enduml

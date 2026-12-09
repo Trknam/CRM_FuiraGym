@@ -1,0 +1,19 @@
+@startuml
+!theme plain
+title FuiraGym - Vòng đời bản ghi Check-in
+[*] --> Valid : 01. Check-in QR / quầy lễ tân\n[hội viên ACTIVE + Membership còn hạn]
+state Valid
+state Rejected
+Valid --> Rejected : 02. Nhân viên điều chỉnh trạng thái
+Rejected --> Valid : 03. Nhân viên khôi phục trạng thái hợp lệ
+note right of Valid
+  Bản ghi tạo từ luồng check-in thành công
+  được lưu với status = VALID.
+end note
+note right of Rejected
+  REJECTED có trong schema và có thể được
+  chọn khi cập nhật bản ghi. Luồng tạo check-in
+  hiện tại không tự tạo bản ghi REJECTED cho
+  yêu cầu không đủ điều kiện.
+end note
+@enduml

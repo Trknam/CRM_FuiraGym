@@ -38,3 +38,21 @@ const permissions_1 = require("./permissions");
     strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "exercise.delete"), false);
     strict_1.default.equal((0, permissions_1.hasPermission)("BRANCH_MANAGER", "settings.update"), false);
 });
+(0, node_test_1.default)("ma trận quyền hồ sơ hội viên giữa Admin, Staff và Member", () => {
+    const cases = [
+        { role: "SUPER_ADMIN", read: true, create: true, update: true, delete: true },
+        { role: "STAFF", read: true, create: true, update: true, delete: false },
+        { role: "MEMBER", read: false, create: false, update: false, delete: false },
+    ];
+    for (const item of cases) {
+        strict_1.default.equal((0, permissions_1.hasPermission)(item.role, "member.read"), item.read, `${item.role}: member.read`);
+        strict_1.default.equal((0, permissions_1.hasPermission)(item.role, "member.create"), item.create, `${item.role}: member.create`);
+        strict_1.default.equal((0, permissions_1.hasPermission)(item.role, "member.update"), item.update, `${item.role}: member.update`);
+        strict_1.default.equal((0, permissions_1.hasPermission)(item.role, "member.delete"), item.delete, `${item.role}: member.delete`);
+    }
+});
+(0, node_test_1.default)("Member không được dùng API quản trị hồ sơ, thanh toán hoặc điểm danh", () => {
+    for (const permission of ["member.read", "member.create", "member.update", "member.delete", "payment.read", "payment.update", "checkin.read", "checkin.create"]) {
+        strict_1.default.equal((0, permissions_1.hasPermission)("MEMBER", permission), false, `MEMBER must not have ${permission}`);
+    }
+});
