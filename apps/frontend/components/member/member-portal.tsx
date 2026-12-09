@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
 import {
     Bell,
     CalendarDays,
@@ -23,6 +24,7 @@ type PortalData = {
     member: {
         id: string;
         memberCode: string;
+        qrCode: string;
         fullName: string;
         phone: string;
         email: string | null;
@@ -88,6 +90,7 @@ export function MemberPortal() {
     const [workoutForm, setWorkoutForm] = useState(initialWorkoutForm);
     const [exerciseSearch, setExerciseSearch] = useState("");
     const [selectedExercise, setSelectedExercise] = useState<ExerciseDetail | null>(null);
+    const [memberQrImage, setMemberQrImage] = useState("");
 
     async function load() {
         setLoading(true);
@@ -110,6 +113,18 @@ export function MemberPortal() {
     useEffect(() => {
         void load();
     }, []);
+
+    useEffect(() => {
+        if (!data?.member.qrCode) {
+            setMemberQrImage("");
+            return;
+        }
+        let cancelled = false;
+        QRCode.toDataURL(data.member.qrCode, { width: 280, margin: 2, errorCorrectionLevel: "M" })
+            .then((url) => { if (!cancelled) setMemberQrImage(url); })
+            .catch(() => { if (!cancelled) setMemberQrImage(""); });
+        return () => { cancelled = true; };
+    }, [data?.member.qrCode]);
 
     const daysLeft = useMemo(() => {
         if (!data?.membership?.endDate) return null;
@@ -320,6 +335,21 @@ export function MemberPortal() {
                     <div className="text-xl font-bold">{unreadNotifications} chưa đọc</div>
                 </div>
             </div>
+
+            <section className="card grid min-w-0 gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6">
+                <div className="min-w-0">
+                    <h2 className="text-lg font-bold">Mã QR hội viên</h2>
+                    <p className="mt-1 text-sm text-[var(--muted)]">Đưa mã này cho nhân viên tại quầy để quét và ghi nhận lượt vào tập.</p>
+                    <p className="mt-3 text-sm font-semibold">{data.member.memberCode}</p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">Mã QR được làm mới sau mỗi lần check-in thành công. Nếu mã cũ không còn hiệu lực, hãy tải lại trang này.</p>
+                    {data.member.status !== "ACTIVE" || !membership || membership.status !== "ACTIVE" || new Date(membership.endDate).getTime() < Date.now() ? (
+                        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Gói tập hiện không đủ điều kiện check-in. Mã QR sẽ không được chấp nhận tại quầy.</p>
+                    ) : null}
+                </div>
+                <div className="mx-auto flex size-44 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-white p-2 sm:mx-0">
+                    {memberQrImage ? <img src={memberQrImage} alt="Mã QR hội viên" className="h-full w-full object-contain" /> : <span className="text-xs text-[var(--muted)]">Đang tạo mã QR...</span>}
+                </div>
+            </section>
 
             <section id="membership" className="card scroll-mt-6 p-6">
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-4">

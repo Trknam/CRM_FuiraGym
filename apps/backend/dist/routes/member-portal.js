@@ -106,6 +106,7 @@ async function loadPortalData(memberId) {
         member: {
             id: member.id,
             memberCode: member.memberCode,
+            qrCode: member.qrCode,
             fullName: member.fullName,
             phone: member.phone,
             email: member.email,

@@ -90,6 +90,7 @@ checkinsRoutes.get("/eligible-members", async (req, res) => {
                 id: member.id,
                 name: member.fullName,
                 memberCode: member.memberCode,
+                phone: member.phone,
                 package: member.memberships[0]?.package?.name ?? "Chưa có gói",
                 endDate: member.memberships[0]?.endDate.toISOString() ?? null,
             })),
@@ -136,8 +137,9 @@ checkinsRoutes.post("/scan", async (req, res) => {
         const qrCode = String(req.body?.qrCode ?? "").trim();
         const checkedInAt = new Date();
         if (!qrCode) return res.status(400).json({ message: "Mã QR không hợp lệ." });
+        const ids = await getAccessibleBranchIds(req);
         const member = await prisma.member.findFirst({
-            where: { qrCode, status: "ACTIVE" },
+            where: { qrCode, status: "ACTIVE", branchId: { in: ids } },
             include: {
                 memberships: {
                     where: {
@@ -155,19 +157,32 @@ checkinsRoutes.post("/scan", async (req, res) => {
                 message: "QR không hợp lệ hoặc hội viên đã hết hạn/ngừng hoạt động.",
             });
         }
-        const row = await prisma.checkIn.create({
-            data: {
-                branchId: member.branchId,
-                memberId: member.id,
-                checkedInAt,
-                method: "QR_CODE",
-                status: "VALID",
-            },
-            include: { member: true },
-        });
-        await prisma.member.update({
-            where: { id: member.id },
-            data: { qrCode: "GYM-" + crypto.randomUUID(), lastInactivityReminderSentAt: null },
+        // Claim and rotate the one-time QR token atomically to prevent two
+        // reception devices from recording the same QR scan concurrently.
+        const nextQrCode = "GYM-" + crypto.randomUUID();
+        const row = await prisma.$transaction(async (tx) => {
+            const claimed = await tx.member.updateMany({
+                where: {
+                    id: member.id,
+                    branchId: { in: ids },
+                    status: "ACTIVE",
+                    qrCode,
+                },
+                data: { qrCode: nextQrCode, lastInactivityReminderSentAt: null },
+            });
+            if (claimed.count !== 1) {
+                throw Object.assign(new Error("Mã QR vừa được sử dụng. Vui lòng tải lại mã mới."), { status: 409 });
+            }
+            return tx.checkIn.create({
+                data: {
+                    branchId: member.branchId,
+                    memberId: member.id,
+                    checkedInAt,
+                    method: "QR_CODE",
+                    status: "VALID",
+                },
+                include: { member: true },
+            });
         });
         await recordActivity({
             req,
