@@ -10,13 +10,13 @@ type ReportData = {
     filters: { from: string; to: string; groupBy: "day" | "week" | "month"; timezone: string; maxRangeDays: number };
     overview: {
         paidRevenue: number; paidTransactions: number; averagePayment: number; pendingAmount: number; pendingTransactions: number;
-        newMembers: number; activeMembersCurrent: number; expiringMembersIn7Days: number; expiredMemberships: number;
+        newMembers: number; activeMembersCurrent: number; expiringMembersIn7Days: number; expiredMemberships: number; membersWithExpiredMemberships: number;
         inactiveOrBlockedMembers: number; validCheckIns: number;
         previousPeriod: { from: string; to: string; paidRevenue: number; paidTransactions: number; newMembers: number; validCheckIns: number; leadsCreated: number };
         comparison: { revenueChangePercent: number | null; newMembersChange: number; checkInsChange: number; leadsChange: number };
     };
     revenue: { series: SeriesItem[]; byMethod: BreakdownItem[]; byPackage: BreakdownItem[] };
-    members: { series: SeriesItem[]; activeCurrent: number; expiringIn7Days: number; expiredMemberships: number; inactiveOrBlocked: number };
+    members: { series: SeriesItem[]; activeCurrent: number; expiringIn7Days: number; expiredMemberships: number; membersWithExpiredMemberships: number; inactiveOrBlocked: number };
     attendance: { series: SeriesItem[]; byWeekday: BreakdownItem[]; byHour: Array<{ label: string; hour: number; value: number }> };
     crm: {
         leadsCreated: number; convertedLeads: number; openLeads: number; unqualifiedLeads: number; conversionRate: number;
@@ -34,6 +34,11 @@ function localDate(date: Date) {
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
+}
+
+function formatDateVi(value: string) {
+    const [year, month, day] = value.split("-");
+    return `${day}/${month}/${year}`;
 }
 
 function daysAgo(days: number) {
@@ -82,6 +87,8 @@ export function ReportsDashboard() {
             ["Tổng quan", "Giá trị giao dịch trung bình", String(data.overview.averagePayment)],
             ["Tổng quan", "Khoản chờ thanh toán hiện tại", String(data.overview.pendingAmount)],
             ["Hội viên", "Hội viên mới", String(data.overview.newMembers)],
+            ["Hội viên", "Số gói đã hết hạn", String(data.members.expiredMemberships)],
+            ["Hội viên", "Số hội viên có gói hết hạn", String(data.members.membersWithExpiredMemberships)],
             ["Hội viên", "Hội viên hoạt động hiện tại", String(data.overview.activeMembersCurrent)],
             ["Check-in", "Lượt check-in hợp lệ", String(data.overview.validCheckIns)],
             ["CRM", "Lead tạo trong kỳ", String(data.crm.leadsCreated)],
@@ -132,8 +139,8 @@ export function ReportsDashboard() {
             <div className="space-y-6 px-5 pb-8 md:px-8">
                 <section className="card flex flex-col gap-4 p-4 xl:flex-row xl:items-end xl:justify-between">
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[180px_180px_150px]">
-                        <label className="text-xs font-semibold text-[var(--muted)]">Từ ngày<input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]" /></label>
-                        <label className="text-xs font-semibold text-[var(--muted)]">Đến ngày<input type="date" value={to} min={from} max={localDate(new Date())} onChange={(event) => setTo(event.target.value)} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]" /></label>
+                        <label className="text-xs font-semibold text-[var(--muted)]">Từ ngày<input lang="vi" type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]" /></label>
+                        <label className="text-xs font-semibold text-[var(--muted)]">Đến ngày<input lang="vi" type="date" value={to} min={from} max={localDate(new Date())} onChange={(event) => setTo(event.target.value)} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]" /></label>
                         <label className="text-xs font-semibold text-[var(--muted)]">Nhóm dữ liệu<select value={groupBy} onChange={(event) => setGroupBy(event.target.value as "day" | "week" | "month")} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]"><option value="day">Theo ngày</option><option value="week">Theo tuần</option><option value="month">Theo tháng</option></select></label>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -146,7 +153,7 @@ export function ReportsDashboard() {
                 {loading && !data && <div className="card p-10 text-center text-sm text-[var(--muted)]">Đang tổng hợp dữ liệu từ các phân hệ…</div>}
                 {data && <>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
-                        <span><CalendarDays size={14} className="mr-1 inline" /> {data.filters.from} → {data.filters.to} · Múi giờ Việt Nam</span>
+                        <span><CalendarDays size={14} className="mr-1 inline" /> {formatDateVi(data.filters.from)} → {formatDateVi(data.filters.to)} · Múi giờ Việt Nam</span>
                         <span>{loading ? "Đang cập nhật…" : `Cập nhật ${new Date(data.generatedAt).toLocaleString("vi-VN")}`}</span>
                     </div>
 
@@ -184,7 +191,7 @@ export function ReportsDashboard() {
                         <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                             <Metric title="Đang hoạt động hiện tại" value={count(data.members.activeCurrent)} detail="Có gói hợp lệ và đủ điều kiện tập" icon={CheckCircle2} />
                             <Metric title="Sắp hết hạn" value={count(data.members.expiringIn7Days)} detail="Trong 7 ngày tới tính từ hiện tại" icon={Clock3} />
-                            <Metric title="Gói đã hết hạn" value={count(data.members.expiredMemberships)} detail="Hội viên có gói hết hạn" icon={TrendingDown} />
+                            <Metric title="Hội viên có gói hết hạn" value={count(data.members.membersWithExpiredMemberships)} detail={`${count(data.members.expiredMemberships)} gói đã hết hạn · có thể nhiều gói/hội viên`} icon={TrendingDown} />
                             <Metric title="Ngừng hoạt động / khóa" value={count(data.members.inactiveOrBlocked)} detail="Theo trạng thái hồ sơ hội viên" icon={Users} />
                         </div>
                         <TrendChart title="Hội viên mới theo thời gian" description="Theo ngày tham gia hồ sơ hội viên" items={data.members.series} />
@@ -259,7 +266,32 @@ function MiniMetric({ label, value }: { label: string; value: number }) {
 
 function TrendChart({ title, description, items, format = "count" }: { title: string; description: string; items: SeriesItem[]; format?: "count" | "money" }) {
     const max = Math.max(...items.map((item) => item.value), 1);
-    return <section className="card min-w-0 p-5"><SectionTitle title={title} detail={description} />{items.length ? <><div className="flex h-52 items-end gap-1 overflow-x-auto border-b border-[var(--border)] px-1 sm:gap-2">{items.map((item) => <div key={item.key} className="group flex h-full min-w-[12px] flex-1 flex-col justify-end" title={`${item.label}: ${format === "money" ? money(item.value) : count(item.value)}`}><div className="mb-1 text-center text-[9px] text-[var(--muted)] opacity-0 transition group-hover:opacity-100">{format === "money" ? money(item.value) : item.value}</div><div className="w-full rounded-t-md bg-[var(--primary)]/75 transition group-hover:bg-[var(--primary)]" style={{ height: `${item.value > 0 ? Math.max(3, item.value / max * 88) : 1}%` }} /></div>)}</div><div className="mt-2 flex justify-between gap-2 overflow-hidden text-[10px] text-[var(--muted)]"><span>{items[0].label}</span><span>{items[Math.floor((items.length - 1) / 2)]?.label}</span><span>{items[items.length - 1].label}</span></div></> : <Empty />}</section>;
+    const mid = max / 2;
+    const valueLabel = (value: number) => format === "money" ? money(value) : count(Math.round(value));
+    return <section className="card min-w-0 p-5">
+        <SectionTitle title={title} detail={description} />
+        {items.length ? <>
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+                <div className="flex h-52 flex-col justify-between pb-1 text-right text-[10px] font-semibold tabular-nums text-[var(--muted)]">
+                    <span>{valueLabel(max)}</span><span>{valueLabel(mid)}</span><span>0</span>
+                </div>
+                <div className="relative h-52 min-w-0 overflow-x-auto border-b border-[var(--border)]">
+                    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between pb-1">
+                        <div className="border-t border-dashed border-[var(--border)]" />
+                        <div className="border-t border-dashed border-[var(--border)]" />
+                        <div className="border-t border-[var(--border)]" />
+                    </div>
+                    <div className="relative flex h-full min-w-[560px] items-end gap-1 px-1 sm:gap-2">
+                        {items.map((item) => <div key={item.key} className="group flex h-full min-w-[12px] flex-1 flex-col justify-end" title={`${item.label}: ${format === "money" ? money(item.value) : count(item.value)}`}>
+                            <div className="mb-1 truncate text-center text-[9px] font-semibold text-[var(--foreground)] opacity-0 transition group-hover:opacity-100">{format === "money" ? money(item.value) : count(item.value)}</div>
+                            <div className="w-full rounded-t-md bg-[var(--primary)]/75 transition group-hover:bg-[var(--primary)]" style={{ height: `${item.value > 0 ? Math.max(3, item.value / max * 88) : 1}%` }} />
+                        </div>)}
+                    </div>
+                </div>
+            </div>
+            <div className="mt-2 flex justify-between gap-2 pl-10 text-[10px] font-semibold text-[var(--muted)]"><span>{items[0].label}</span><span>{items[Math.floor((items.length - 1) / 2)]?.label}</span><span>{items[items.length - 1].label}</span></div>
+        </> : <Empty />}
+    </section>;
 }
 
 function Breakdown({ title, description, items, format = "count" }: { title: string; description: string; items: BreakdownItem[]; format?: "count" | "money" }) {
@@ -277,7 +309,9 @@ function Comparison({ label, current, previous, format = "count", percent }: { l
     const positive = diff >= 0;
     const Icon = positive ? TrendingUp : TrendingDown;
     const tone = percent === null ? "text-[var(--muted)]" : positive ? "text-emerald-600" : "text-rose-600";
-    return <div className="flex items-center justify-between gap-3"><div><div className="text-sm font-semibold">{label}</div><div className="mt-0.5 text-xs text-[var(--muted)]">Kỳ này {format === "money" ? money(current) : count(current)} · Kỳ trước {format === "money" ? money(previous) : count(previous)}</div></div><div className={`flex shrink-0 items-center gap-1 text-xs font-bold ${tone}`}>{percent === null ? null : <Icon size={14} />}{percent === undefined ? `${diff > 0 ? "+" : ""}${count(diff)}` : percent === null ? "Chưa có dữ liệu" : `${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`}</div></div>;
+    const revenueFirstPeriod = percent === null && previous === 0 && current > 0;
+    const noRevenueBothPeriods = percent === null && previous === 0 && current === 0;
+    return <div className="flex items-center justify-between gap-3"><div><div className="text-sm font-semibold">{label}</div><div className="mt-0.5 text-xs text-[var(--muted)]">Kỳ này {format === "money" ? money(current) : count(current)} · Kỳ trước {format === "money" ? money(previous) : count(previous)}</div></div><div className={`flex shrink-0 items-center gap-1 text-xs font-bold ${tone}`}>{percent === null ? null : <Icon size={14} />}{revenueFirstPeriod ? `Mới phát sinh +${money(current)}` : noRevenueBothPeriods ? "Không phát sinh" : percent === undefined ? `${diff > 0 ? "+" : ""}${count(diff)}` : percent === null ? "Không có doanh thu kỳ trước" : `${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`}</div></div>;
 }
 
 function Empty() {

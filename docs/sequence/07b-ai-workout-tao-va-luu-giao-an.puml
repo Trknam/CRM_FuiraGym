@@ -1,0 +1,47 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 32
+skinparam titleFontSize 50
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 33
+skinparam sequenceParticipantFontSize 32
+skinparam sequenceMessageFontSize 31
+skinparam sequenceGroupFontSize 29
+skinparam sequenceNoteFontSize 28
+skinparam sequenceArrowThickness 4
+skinparam ParticipantBorderThickness 4
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 34
+title AI WORKOUT - 
+autonumber
+
+actor "Admin / Staff / Hội viên" as User
+boundary "Giao diện AI Workout" as UI
+control "Workouts Routes" as API
+participant "AI Provider\nGemini / Ollama" as AI
+
+User -> UI: Yêu cầu tạo giáo án
+UI -> API: Gửi tiêu chí và danh sách bài tập đã lọc
+API -> AI: Gửi prompt và tối đa 32 bài tập
+AI -> AI: Sinh cấu trúc giáo án
+AI --> API: Trả JSON kế hoạch
+API -> API: Chuẩn hóa và kiểm tra cấu trúc
+
+alt Kế hoạch lần đầu chưa hợp lệ
+    API -> AI: Gửi prompt kèm lỗi cần sửa
+    AI --> API: Trả JSON đã hiệu chỉnh
+    API -> API: Kiểm tra kết quả lần 2
+end
+
+alt AI lỗi hoặc không có kế hoạch hợp lệ
+    API --> UI: 502 / 503 / 504
+    UI --> User: Thông báo thử lại, chưa lưu giáo án
+else Kế hoạch hợp lệ
+    API --> UI: Trả giáo án hợp lệ và lưu ý an toàn
+    UI --> User: Hiển thị bản xem trước giáo án
+end
+@enduml

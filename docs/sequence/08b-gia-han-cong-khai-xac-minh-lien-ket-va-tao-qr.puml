@@ -1,0 +1,50 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title GIA HẠN CÔNG KHAI - XÁC MINH LIÊN KẾT VÀ TẠO QR
+autonumber
+
+actor "Hội viên" as Member
+boundary "Trang gia hạn công khai" as PublicUI
+control "Public Renewal Routes" as Renewal
+control "Renewal Token Service" as Token
+control "SePay Reconciliation" as SePay
+database "PostgreSQL" as DB
+participant "SePay / Ngân hàng" as Bank
+
+Member -> PublicUI: Mở liên kết gia hạn
+PublicUI -> Renewal: Gửi Membership ID và token
+Renewal -> Token: Xác minh token
+Token --> Renewal: Kết quả xác minh
+Renewal -> DB: Lấy Membership, Member và Package
+DB --> Renewal: Trạng thái và thông tin gói
+
+alt Token sai / hết hạn hoặc dữ liệu không còn hợp lệ
+    Renewal --> PublicUI: 400 / 404 - Liên kết không hợp lệ
+    PublicUI --> Member: Hướng dẫn liên hệ trung tâm
+else Liên kết hợp lệ
+    Renewal -> DB: Hủy yêu cầu PENDING cũ còn hiệu lực
+    Renewal -> DB: Tạo Payment BANK_TRANSFER PENDING
+    Renewal -> SePay: Kiểm tra tài khoản nhận tiền
+    SePay -> Bank: Xác minh tài khoản nhận
+    Bank --> SePay: Kết quả xác minh
+    SePay --> Renewal: Thông tin tài khoản hợp lệ
+    Renewal --> PublicUI: Trả QR, số tiền và nội dung chuyển khoản
+    PublicUI --> Member: Hiển thị hướng dẫn thanh toán
+end
+@enduml

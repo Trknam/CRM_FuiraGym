@@ -26,6 +26,35 @@ export async function confirmRenewalPayment(paymentId: string, branchIds: string
     }
 
     const membership = payment.membership;
+    const expectedPrefix = `RENEWAL:${membership.id}|`;
+    if (
+      payment.membershipId !== membership.id ||
+      !payment.note.startsWith(expectedPrefix) ||
+      membership.memberId !== payment.memberId ||
+      membership.member.branchId !== payment.branchId ||
+      membership.package.branchId !== payment.branchId ||
+      !Number.isFinite(Number(payment.amount)) ||
+      Number(payment.amount) !== Number(membership.package.price)
+    ) {
+      throw new Error("Giao dịch gia hạn không khớp hội viên, gói tập, cơ sở hoặc số tiền. Cần kiểm tra thủ công.");
+    }
+
+    // Không cho phép hai hóa đơn gia hạn cùng một gói được xác nhận riêng rẽ:
+    // nếu tồn tại hóa đơn chờ khác, nhân viên cần xử lý trùng trước để tránh cộng
+    // thời hạn hai lần cho cùng một lần gia hạn.
+    const otherPendingRenewals = await tx.payment.count({
+      where: {
+        id: { not: payment.id },
+        membershipId: membership.id,
+        memberId: payment.memberId,
+        branchId: payment.branchId,
+        status: "PENDING",
+        note: { startsWith: `RENEWAL:${membership.id}|` },
+      },
+    });
+    if (otherPendingRenewals > 0) {
+      throw new Error("Gói tập đang có hóa đơn gia hạn khác chờ thanh toán. Cần hủy hoặc đối soát hóa đơn trùng trước.");
+    }
     const baseDate = membership.endDate > now ? membership.endDate : now;
     const endDate = new Date(
       baseDate.getTime() + membership.package.durationDays * 24 * 60 * 60 * 1000,
@@ -59,5 +88,5 @@ export async function confirmRenewalPayment(paymentId: string, branchIds: string
     });
 
     return { payment: updatedPayment, membership, endDate };
-  });
+  }, { isolationLevel: "Serializable" });
 }

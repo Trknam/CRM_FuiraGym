@@ -1,0 +1,55 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title GIA HẠN CÔNG KHAI - HỘI VIÊN BÁO ĐÃ THANH TOÁN
+autonumber
+
+actor "Hội viên" as Member
+boundary "Trang gia hạn công khai" as PublicUI
+control "Public Renewal Routes" as Renewal
+control "Renewal Token Service" as Token
+database "PostgreSQL" as DB
+participant "Ngân hàng" as Bank
+
+Member -> Bank: Chuyển khoản theo QR
+Member -> PublicUI: Chọn Tôi đã thanh toán
+PublicUI -> Renewal: Gửi Payment ID và token
+Renewal -> Token: Xác minh token
+Token --> Renewal: Kết quả xác minh
+Renewal -> DB: Kiểm tra Payment và Membership
+DB --> Renewal: Trạng thái giao dịch
+
+alt Token không hợp lệ
+    Renewal --> PublicUI: 400 - Liên kết không hợp lệ
+    PublicUI --> Member: Yêu cầu mở lại liên kết
+else Giao dịch không còn PENDING hoặc đã hết hạn
+    Renewal --> PublicUI: Trả trạng thái giao dịch hiện tại
+    PublicUI --> Member: Thông báo giao dịch không thể xác nhận
+else Giao dịch hợp lệ
+    Renewal -> DB: Ghi MEMBER_REPORTED_PAID
+    Renewal -> DB: Tạo thông báo cho Admin / Staff
+    DB --> Renewal: Đã ghi nhận yêu cầu
+    Renewal --> PublicUI: 202 - Chờ nhân viên xác minh
+    PublicUI --> Member: Thông báo đang chờ xác nhận
+end
+note over PublicUI,DB
+Hội viên chỉ báo đã chuyển khoản.
+Thao tác này không chuyển Payment sang PAID
+và không tự động gia hạn Membership.
+end note
+@enduml

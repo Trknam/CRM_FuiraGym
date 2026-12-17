@@ -1,0 +1,55 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title AI WORKOUT - LƯU, XEM LỊCH SỬ VÀ IN GIÁO ÁN
+autonumber
+
+actor "Admin / Staff / Hội viên" as User
+boundary "Giao diện AI Workout" as UI
+control "Workouts Routes" as API
+entity "WorkoutPlan / WorkoutDay /\nWorkoutExercise" as Plan
+database "PostgreSQL" as DB
+
+User -> UI: Chọn lưu giáo án đã xem trước
+UI -> API: Gửi yêu cầu lưu giáo án
+API -> DB: Bắt đầu transaction
+API -> Plan: Tạo WorkoutPlan
+Plan -> DB: Lưu thông tin giáo án
+API -> Plan: Tạo WorkoutDay
+Plan -> DB: Lưu các buổi tập
+API -> Plan: Tạo WorkoutExercise
+Plan -> DB: Lưu bài tập và thứ tự
+DB --> API: Xác nhận transaction thành công
+API -> DB: Ghi AuditLog (best-effort)
+API --> UI: 201 - Giáo án đã lưu
+UI --> User: Hiển thị giáo án
+
+== XEM LỊCH SỬ ==
+User -> UI: Mở danh sách giáo án
+UI -> API: GET /api/workouts
+API -> API: Kiểm tra quyền và phạm vi dữ liệu
+API -> DB: Lấy tối đa 20 giáo án
+DB --> API: Danh sách giáo án
+API --> UI: Trả dữ liệu được phép xem
+UI --> User: Hiển thị lịch sử và chi tiết
+
+== IN GIÁO ÁN ==
+User -> UI: Chọn In giáo án
+UI -> UI: Chuẩn bị nội dung in
+UI --> User: Mở giao diện in
+@enduml

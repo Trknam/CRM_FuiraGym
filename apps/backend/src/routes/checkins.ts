@@ -80,23 +80,23 @@ checkinsRoutes.get("/eligible-members", async (req, res) => {
                         endDate: { gte: now },
                     },
                     orderBy: { endDate: "desc" },
-                    take: 1,
                     include: { package: true, payments: { select: { amount: true, status: true } } },
                 },
             },
         });
 
-        const eligibleMembers = members.filter((member) =>
-            member.memberships.some((membership) => isMembershipEligibleForCheckIn(membership, now)),
-        );
+        const eligibleMembers = members.flatMap((member) => {
+            const membership = member.memberships.find((item) => isMembershipEligibleForCheckIn(item, now));
+            return membership ? [{ member, membership }] : [];
+        });
         return res.json({
-            data: eligibleMembers.map((member) => ({
+            data: eligibleMembers.map(({ member, membership }) => ({
                 id: member.id,
                 name: member.fullName,
                 memberCode: member.memberCode,
                 phone: member.phone,
-                package: member.memberships[0]?.package?.name ?? "Chưa có gói",
-                endDate: member.memberships[0]?.endDate.toISOString() ?? null,
+                package: membership.package?.name ?? "Chưa có gói",
+                endDate: membership.endDate.toISOString(),
             })),
         });
     } catch (error) {
@@ -152,7 +152,6 @@ checkinsRoutes.post("/scan", async (req, res) => {
                         endDate: { gte: checkedInAt },
                     },
                     orderBy: { endDate: "desc" },
-                    take: 1,
                     include: { payments: { select: { amount: true, status: true } } },
                 },
             },
@@ -250,7 +249,6 @@ checkinsRoutes.post("/", async (req, res) => {
                         endDate: { gte: checkedInAt },
                     },
                     orderBy: { endDate: "desc" },
-                    take: 1,
                     include: { payments: { select: { amount: true, status: true } } },
                 },
             },
@@ -333,7 +331,6 @@ checkinsRoutes.patch("/", async (req, res) => {
                         endDate: { gte: checkedInAt },
                     },
                     orderBy: { endDate: "desc" },
-                    take: 1,
                     include: { payments: { select: { amount: true, status: true } } },
                 },
             },

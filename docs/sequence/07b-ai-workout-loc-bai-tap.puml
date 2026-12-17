@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title AI WORKOUT - LỌC VÀ CHỌN BÀI TẬP
+autonumber
+
+actor "Admin / Staff / Hội viên" as User
+boundary "Giao diện AI Workout" as UI
+control "Workouts Routes" as API
+control "Rule Engine" as Rules
+database "PostgreSQL" as DB
+
+UI -> API: Gửi tiêu chí đã được xác thực
+API -> DB: Lấy hồ sơ và kho bài tập ACTIVE
+DB --> API: Trả hồ sơ và danh sách bài tập
+API -> Rules: Lọc theo mục tiêu và trình độ
+Rules -> Rules: Đối chiếu thiết bị và thời lượng
+Rules -> Rules: Loại bài tập vi phạm hạn chế
+Rules -> Rules: Ưu tiên theo sở thích
+Rules --> API: Danh sách bài tập phù hợp
+
+alt Không đủ số lượng bài tập
+    API --> UI: 422 - Không đủ bài tập phù hợp
+    UI --> User: Đề nghị thay đổi tiêu chí
+else Đủ bài tập
+    API --> UI: Trả danh sách bài tập đã lọc
+    UI --> User: Hiển thị danh sách và cho phép tiếp tục
+    User -> UI: Xác nhận danh sách bài tập
+end
+@enduml

@@ -1,0 +1,58 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 27
+skinparam titleFontSize 42
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 28
+skinparam sequenceParticipantFontSize 27
+skinparam sequenceMessageFontSize 26
+skinparam sequenceGroupFontSize 25
+skinparam sequenceNoteFontSize 24
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 30
+title THANH TOÁN - ĐỐI SOÁT CHUYỂN KHOẢN
+autonumber
+
+actor "Hội viên" as Member
+actor "Admin / Staff" as Staff
+boundary "Member Portal" as Portal
+boundary "Giao diện thanh toán" as UI
+control "Payments Routes" as API
+control "SePay Reconciliation" as Reconcile
+participant "SePay / Ngân hàng" as Bank
+database "PostgreSQL" as DB
+
+Member -> Portal: Mở hóa đơn và yêu cầu QR
+Portal -> API: Lấy QR và nội dung chuyển khoản
+API --> Portal: QR VietQR và mã giao dịch
+Portal --> Member: Hiển thị thông tin thanh toán
+Member -> Bank: Chuyển khoản theo QR
+
+Staff -> UI: Yêu cầu đối soát hóa đơn
+UI -> API: Gửi yêu cầu đối soát
+API -> Reconcile: Kiểm tra mã, số tiền và tài khoản nhận
+Reconcile -> Bank: Tra cứu giao dịch tiền vào
+Bank --> Reconcile: Dữ liệu giao dịch
+
+alt Giao dịch khớp và hóa đơn hợp lệ
+    Reconcile -> DB: Transaction: cập nhật Payment = PAID
+    DB --> Reconcile: Xác nhận đã lưu
+    Reconcile --> API: PAID
+    API --> UI: Đối soát thành công
+    UI --> Staff: Hiển thị PAID
+else Chưa tìm thấy giao dịch khớp
+    Reconcile --> API: PENDING
+    API --> UI: Giữ hóa đơn chờ, không kích hoạt gói
+    UI --> Staff: Cần kiểm tra lại
+else Hóa đơn hết hạn hoặc trạng thái xung đột
+    Reconcile --> API: EXPIRED / CONFLICT
+    API --> UI: Yêu cầu kiểm tra thủ công
+    UI --> Staff: Hiển thị trạng thái cần xử lý
+end
+@enduml

@@ -1,0 +1,44 @@
+@startuml
+!theme plain
+title Chuyển đổi Lead thành hội viên
+autonumber
+
+skinparam defaultFontName Arial
+skinparam defaultFontSize 23
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 23
+skinparam sequenceParticipantFontSize 22
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 21
+skinparam sequenceNoteFontSize 20
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+
+actor "Admin / Staff" as Staff
+boundary "Giao diện CRM" as UI
+control "Leads API" as API
+entity "Lead" as Lead
+entity "Hội viên" as Member
+database "PostgreSQL" as DB
+
+Staff -> UI: Chọn Chuyển thành Hội viên
+UI -> API: POST /api/leads/:id/convert
+API -> DB: Kiểm tra Lead chưa CONVERTED\nvà SĐT chưa thuộc Hội viên
+DB --> API: Kết quả kiểm tra
+alt Lead không hợp lệ hoặc SĐT đã tồn tại
+    API --> UI: 409 - Không thể chuyển đổi
+    UI --> Staff: Hiển thị lý do
+else Lead hợp lệ
+    API -> DB: Bắt đầu transaction
+    API -> Member: Tạo Hội viên trạng thái ACTIVE
+    Member -> DB: Lưu hồ sơ và mã hội viên
+    API -> Lead: Cập nhật trạng thái CONVERTED
+    Lead -> DB: Lưu trạng thái chuyển đổi
+    DB --> API: Commit transaction thành công
+    API --> UI: 201 - Thông tin Hội viên mới
+    UI --> Staff: Hiển thị kết quả chuyển đổi
+end
+@enduml

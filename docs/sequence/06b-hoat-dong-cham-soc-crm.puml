@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+title Ghi nhận hoạt động chăm sóc CRM
+autonumber
+
+skinparam defaultFontName Arial
+skinparam defaultFontSize 23
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 23
+skinparam sequenceParticipantFontSize 22
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 21
+skinparam sequenceNoteFontSize 20
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+
+actor "Admin / Staff" as Staff
+boundary "Giao diện CRM" as UI
+control "CRM API" as API
+entity "Lead / Hội viên" as Target
+entity "CRM Activity" as Activity
+database "PostgreSQL" as DB
+collections "Valkey" as Cache
+
+Staff -> UI: Chọn Lead hoặc Hội viên
+UI -> API: POST /api/crm
+API -> DB: Kiểm tra đối tượng được chọn
+DB --> API: Kết quả kiểm tra
+alt Không tìm thấy đối tượng
+    API --> UI: 400 / 404 - Đối tượng không hợp lệ
+    UI --> Staff: Hiển thị thông báo lỗi
+else Đối tượng hợp lệ
+    Staff -> UI: Nhập loại hoạt động, ghi chú, trạng thái, lịch hẹn
+    UI -> API: Gửi nội dung chăm sóc
+    API -> Activity: Tạo hoạt động CRM
+    Activity -> DB: Lưu lịch sử chăm sóc và người thực hiện
+    DB --> Activity: Đã lưu
+    API -> Cache: Xóa cache CRM
+    API --> UI: Trả hoạt động vừa tạo
+    UI --> Staff: Hiển thị lịch sử chăm sóc
+end
+@enduml

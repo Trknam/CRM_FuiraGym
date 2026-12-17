@@ -1,0 +1,63 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 150
+title GIA HẠN CÔNG KHAI - HẾT HẠN VÀ GIAO DỊCH LỖI
+autonumber
+
+actor "Hội viên" as Member
+actor "Admin / Staff" as Staff
+boundary "Trang gia hạn" as UI
+control "Renewal Service" as API
+participant "SePay" as SePay
+
+Member -> UI: Kiểm tra giao dịch
+UI -> API: Gửi mã Payment
+API -> API: Kiểm tra liên kết và giao dịch
+
+alt Liên kết không hợp lệ / hết hạn
+    API --> UI: Liên kết hết hiệu lực
+    UI --> Member: Liên hệ trung tâm
+else Payment hết hạn
+    API -> API: Đặt trạng thái EXPIRED
+    API --> UI: Giao dịch đã hết hạn
+    UI --> Member: Tạo yêu cầu mới
+else Payment thất bại / bị từ chối
+    API --> UI: Trả trạng thái thất bại
+    UI --> Member: Cho phép thanh toán lại
+else Đang chờ đối soát
+    API --> UI: Chưa xác nhận thanh toán
+    UI --> Member: Chưa kích hoạt gói tập
+    Staff -> UI: Mở giao dịch chờ
+    UI -> API: Yêu cầu đối soát
+    API -> SePay: Tra cứu mã và số tiền
+    SePay --> API: Trả kết quả
+
+    alt Tiền vào hợp lệ
+        API -> API: Xác nhận Payment = PAID
+        API -> API: Gia hạn Membership
+        API --> UI: Trả kết quả thành công
+        UI --> Staff: Hiển thị hạn mới
+    else Không khớp / không tìm thấy
+        API --> UI: Giữ trạng thái chờ
+        UI --> Staff: Kiểm tra thủ công
+    end
+else Payment đã xác nhận
+    API --> UI: Trả trạng thái PAID
+    UI --> Member: Hiển thị gia hạn thành công
+end
+@enduml

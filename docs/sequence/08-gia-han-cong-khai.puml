@@ -1,89 +1,47 @@
 @startuml
 !theme plain
-title Sequence - Gia hạn gói tập qua liên kết công khai
-autonumber
 skinparam defaultFontName Arial
-skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 22
-skinparam sequenceActorFontSize 20
-skinparam sequenceParticipantFontSize 20
-skinparam sequenceMessageFontSize 19
-skinparam sequenceGroupFontSize 19
-skinparam sequenceNoteFontSize 18
-skinparam sequenceReferenceFontSize 18
-skinparam sequenceArrowThickness 2
-skinparam ParticipantBorderThickness 2
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title GIA HẠN CÔNG KHAI - TẠO VÀ GỬI LIÊN KẾT
+autonumber
 
-actor "Hội viên" as Member
 actor "Admin / Staff" as Staff
-boundary "Trang gia hạn công khai" as PublicUI
-boundary "Giao diện thanh toán quản lý" as StaffUI
-control "Public Renewal Routes" as Renewal
+boundary "Giao diện quản lý" as StaffUI
+control "Membership Routes" as MembershipAPI
 control "Renewal Token Service" as Token
-control "Payments Routes" as Payments
-control "SePay Reconciliation" as SePay
-entity "Membership" as Membership
-entity "Payment" as Payment
 database "PostgreSQL" as DB
-participant "SePay / Ngân hàng" as Bank
+participant "Dịch vụ Email" as Email
 
-Member -> PublicUI: Mở liên kết gia hạn từ email
-PublicUI -> Renewal: POST /api/public/renewal/:membershipId (token, action=renew)
-Renewal -> Token: Xác minh token gắn với Membership
-Token --> Renewal: Token hợp lệ / không hợp lệ
-Renewal -> DB: Lấy Membership, Member và Package
-DB --> Renewal: Thông tin gói và ngày hết hạn
+Staff -> StaffUI: Chọn hội viên cần gia hạn
+StaffUI -> MembershipAPI: Yêu cầu tạo liên kết gia hạn
+MembershipAPI -> DB: Lấy Membership và thông tin hội viên
+DB --> MembershipAPI: Trả thông tin gói và ngày hết hạn
+MembershipAPI -> Token: Tạo token gắn với Membership
+Token --> MembershipAPI: Token và thời hạn sử dụng
+MembershipAPI -> DB: Lưu thông tin token / yêu cầu gia hạn
+DB --> MembershipAPI: Xác nhận lưu
+MembershipAPI -> Email: Gửi liên kết gia hạn công khai
+Email --> MembershipAPI: Kết quả gửi email
 
-alt Token sai / hết hạn hoặc Membership đã thay đổi
-    Renewal --> PublicUI: 400 / 404 - Liên kết không hợp lệ
-    PublicUI --> Member: Hiển thị hướng dẫn liên hệ trung tâm
-else Liên kết hợp lệ
-    Renewal -> DB: Hủy yêu cầu gia hạn PENDING cũ
-    Renewal -> DB: Tạo Payment BANK_TRANSFER PENDING, mã SePay và expiresAt = hiện tại + 7 phút
-    Renewal -> SePay: Kiểm tra tài khoản nhận tiền
-    SePay -> Bank: Xác minh thông tin tài khoản
-    Bank --> SePay: Kết quả xác minh
-    SePay --> Renewal: Tài khoản nhận tiền hợp lệ
-    Renewal --> PublicUI: QR VietQR + số tiền + nội dung chuyển khoản
-    PublicUI --> Member: Hiển thị hướng dẫn thanh toán
-
-    Member -> Bank: Chuyển khoản theo QR
-    Member -> PublicUI: Chọn Tôi đã thanh toán
-    PublicUI -> Renewal: POST /api/public/renewal/:membershipId/payment (paymentId, token)
-    Renewal -> Token: Xác minh token
-    Token --> Renewal: Token hợp lệ
-    Renewal -> DB: Kiểm tra Payment còn PENDING, chưa hết hạn và đúng Membership
-    DB --> Renewal: Giao dịch hợp lệ
-    Renewal -> DB: Ghi MEMBER_REPORTED_PAID và tạo thông báo cho Admin
-    DB --> Renewal: Đã ghi nhận
-    Renewal --> PublicUI: 202 - Chờ nhân viên xác minh
-    PublicUI --> Member: Thông báo chưa gia hạn
-
-    Staff -> StaffUI: Mở giao dịch gia hạn chờ xác nhận
-    StaffUI -> Payments: POST /api/payments/:id/confirm
-    Payments -> SePay: Đối soát mã, số tiền, tài khoản và thời điểm giao dịch
-    SePay -> Bank: Tra cứu giao dịch tiền vào
-    Bank --> SePay: Kết quả giao dịch
-    alt Giao dịch khớp và hợp lệ
-        SePay -> DB: Transaction: Payment=PAID và cập nhật Membership ACTIVE, ngày hết hạn mới
-        DB --> SePay: Đã xác nhận
-        SePay --> Payments: Thành công
-        Payments --> StaffUI: Xác nhận gia hạn thành công
-        StaffUI --> Staff: Hiển thị ngày hết hạn mới
-    else Chưa khớp / quá hạn / cần rà soát
-        SePay --> Payments: PENDING / EXPIRED / cần kiểm tra
-        Payments --> StaffUI: Không tự động gia hạn
-        StaffUI --> Staff: Yêu cầu kiểm tra chứng từ
-    end
+alt Gửi liên kết thành công
+    MembershipAPI --> StaffUI: Trả trạng thái đã gửi
+    StaffUI --> Staff: Thông báo gửi liên kết thành công
+else Gửi email thất bại
+    MembershipAPI --> StaffUI: Trả trạng thái gửi thất bại
+    StaffUI --> Staff: Hiển thị hướng xử lý gửi lại
 end
-
-note over PublicUI,Bank
-Nút "Tôi đã thanh toán" chỉ ghi MEMBER_REPORTED_PAID,
-không tự chuyển Payment sang PAID và không gia hạn.
-Backend đối soát SePay khi nhân viên xác nhận;
-webhook ngân hàng thật vẫn là phần tích hợp dự kiến.
-end note
 @enduml

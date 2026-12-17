@@ -1,0 +1,48 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title AI WORKOUT - LƯU GIÁO ÁN
+autonumber
+
+actor "Admin / Staff / Hội viên" as User
+boundary "Giao diện AI Workout" as UI
+control "Workouts Routes" as API
+entity "WorkoutPlan / WorkoutDay /\nWorkoutExercise" as Plan
+database "PostgreSQL" as DB
+
+User -> UI: Chọn lưu giáo án xem trước
+UI -> API: Gửi yêu cầu lưu giáo án
+API -> API: Kiểm tra dữ liệu và quyền sở hữu
+API -> DB: Bắt đầu transaction
+API -> Plan: Tạo WorkoutPlan
+Plan -> DB: Lưu thông tin giáo án
+API -> Plan: Tạo WorkoutDay
+Plan -> DB: Lưu các buổi tập
+API -> Plan: Tạo WorkoutExercise
+Plan -> DB: Lưu bài tập và thứ tự
+DB --> API: Xác nhận lưu thành công
+API -> DB: Ghi AuditLog (best-effort)
+API --> UI: 201 - Giáo án đã lưu
+UI --> User: Hiển thị giáo án đã lưu
+
+alt Lưu thất bại
+    API -> DB: Rollback transaction
+    API --> UI: Trả lỗi lưu giáo án
+    UI --> User: Thông báo và giữ bản xem trước
+end
+@enduml

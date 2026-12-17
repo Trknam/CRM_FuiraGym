@@ -215,8 +215,9 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
         payments: { select: { amount: true, status: true } },
       },
     }),
-    prisma.membership.count({
+    prisma.membership.findMany({
       where: { member: branchFilter, status: { not: "CANCELLED" }, endDate: { lt: now } },
+      select: { memberId: true },
     }),
     prisma.member.count({ where: { ...branchFilter, status: { in: ["INACTIVE", "BLOCKED"] } } }),
   ]);
@@ -242,6 +243,8 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
   const expiringMemberIds = new Set(eligibleMemberships
     .filter((membership) => membership.endDate.getTime() <= sevenDaysFromNow.getTime())
     .map((membership) => membership.memberId));
+  const expiredMembershipCount = expiredMemberships.length;
+  const expiredMemberCount = new Set(expiredMemberships.map((membership) => membership.memberId)).size;
   const convertedLeads = leads.filter((lead) => lead.status === "CONVERTED").length;
   const pendingCrm = crmActivities.filter((activity) => activity.status === "PENDING").length;
   const completedCrm = crmActivities.filter((activity) => activity.status === "DONE").length;
@@ -295,7 +298,8 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
       newMembers: newMembers.length,
       activeMembersCurrent: activeMemberIds.size,
       expiringMembersIn7Days: expiringMemberIds.size,
-      expiredMemberships,
+      expiredMemberships: expiredMembershipCount,
+      membersWithExpiredMemberships: expiredMemberCount,
       inactiveOrBlockedMembers: inactiveMembers,
       validCheckIns: validCheckIns.length,
       previousPeriod,
@@ -315,7 +319,8 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
       series: buckets.map(({ key, label, newMembers: value }) => ({ key, label, value })),
       activeCurrent: activeMemberIds.size,
       expiringIn7Days: expiringMemberIds.size,
-      expiredMemberships,
+      expiredMemberships: expiredMembershipCount,
+      membersWithExpiredMemberships: expiredMemberCount,
       inactiveOrBlocked: inactiveMembers,
     },
     attendance: {

@@ -18,6 +18,9 @@ test("chỉ đối soát khi hóa đơn vẫn PENDING và phương thức, số 
   const current = { status: "PENDING", ...original };
   assert.equal(isCurrentPendingBankTransferSnapshot(current, original), true);
   assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, status: "PAID" }, original), false);
+  assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, status: "CANCELLED" }, original), false);
+  assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, status: "EXPIRED" }, original), false);
+  assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, status: "FAILED" }, original), false);
   assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, method: "CASH" }, original), false);
   assert.equal(isCurrentPendingBankTransferSnapshot(current, { ...original, method: "CASH" }), false);
   assert.equal(isCurrentPendingBankTransferSnapshot({ ...current, amount: 6000 }, original), false);
@@ -27,6 +30,8 @@ test("chỉ đối soát khi hóa đơn vẫn PENDING và phương thức, số 
 test("không lưu cache PENDING nếu trạng thái đã đổi hoặc cache generation bị invalidate", () => {
   assert.equal(shouldCachePendingReconciliation("PENDING", 3, 3), true);
   assert.equal(shouldCachePendingReconciliation("PAID", 3, 3), false);
+  assert.equal(shouldCachePendingReconciliation("CANCELLED", 3, 3), false);
+  assert.equal(shouldCachePendingReconciliation("EXPIRED", 3, 3), false);
   assert.equal(shouldCachePendingReconciliation("PENDING", 3, 4), false);
 });
 

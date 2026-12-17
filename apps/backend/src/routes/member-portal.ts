@@ -457,18 +457,36 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
     // Cho hội viên đủ thời gian hoàn tất chuyển khoản và để nhân viên đối soát.
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
     addInfo = createSePayPaymentCode();
-    payment = await prisma.payment.create({
-      data: {
-        branchId: member.branchId,
-        memberId: member.id,
-        membershipId: membership.id,
-        amount: membership.package.price,
-        method: "BANK_TRANSFER",
-        status: "PENDING",
-        expiresAt,
-        note: "RENEWAL:" + membership.id + "|SEPAY_CODE:" + addInfo + "|SEPAY_PREFIX:SEVQR",
-      },
-    });
+    payment = await prisma.$transaction(async (tx) => {
+      // Recheck inside a serializable transaction: two rapid clicks/tabs must
+      // not create parallel renewal invoices for the same membership.
+      const pending = await tx.payment.findFirst({
+        where: {
+          memberId: member.id,
+          branchId: member.branchId,
+          membershipId: membership.id,
+          status: "PENDING",
+          note: { startsWith: `RENEWAL:${membership.id}|` },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (pending) return pending;
+      return tx.payment.create({
+        data: {
+          branchId: member.branchId,
+          memberId: member.id,
+          membershipId: membership.id,
+          amount: membership.package.price,
+          method: "BANK_TRANSFER",
+          status: "PENDING",
+          expiresAt,
+          note: "RENEWAL:" + membership.id + "|SEPAY_CODE:" + addInfo + "|SEPAY_PREFIX:SEVQR",
+        },
+      });
+    }, { isolationLevel: "Serializable" });
+    // Another request may have won the race and created the invoice while this
+    // request was verifying the receiving account. Always return its own code.
+    addInfo = payment.note?.match(/SEPAY_CODE:([A-Z0-9]+)/i)?.[1] ?? addInfo;
     // Payment đã commit; các tác vụ phụ không được làm yêu cầu gia hạn thất bại.
     try {
       await recordActivity({
@@ -511,7 +529,7 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
         paymentId: payment.id,
         amount: Number(payment.amount),
         packageName: membership.package.name,
-        expiresAt,
+        expiresAt: payment.expiresAt ?? expiresAt,
         bankId: normalizedBankId,
         accountNo,
         accountName,
@@ -525,6 +543,9 @@ memberPortalRoutes.post("/renewal", async (req, res) => {
   } catch (error) {
     const status = (error as any)?.status;
     if (status) return res.status(status).json({ message: (error as any).message });
+    if ((error as any)?.code === "P2034") {
+      return res.status(409).json({ message: "Yêu cầu gia hạn vừa được tạo ở một thao tác khác. Vui lòng tải lại để sử dụng hóa đơn hiện có." });
+    }
     console.error("[member-portal] renewal failed", error);
     return res.status(500).json({ message: "Không thể tạo yêu cầu gia hạn." });
   }

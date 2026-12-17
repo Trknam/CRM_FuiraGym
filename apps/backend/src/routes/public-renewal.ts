@@ -94,43 +94,70 @@ publicRenewalRoutes.post("/:membershipId", async (req, res) => {
     }
 
     const expiresAt = new Date(Date.now() + PAYMENT_WINDOW_MS);
-    const paymentCode = createSePayPaymentCode();
-    const qr = await getPaymentQr(
-      membership.member.branchId,
-      Number(membership.package.price),
-      paymentCode,
-    );
-    await prisma.payment.updateMany({
-      where: { membershipId, status: "PENDING", note: { startsWith: "RENEWAL:" } },
-      data: { status: "CANCELLED" },
-    });
-    const payment = await prisma.payment.create({
-      data: {
-        branchId: membership.member.branchId,
-        memberId: membership.member.id,
-        membershipId,
-        amount: membership.package.price,
-        method: "BANK_TRANSFER",
-        status: "PENDING",
-        expiresAt,
-        note: "RENEWAL:" + membershipId + "|SEPAY_CODE:" + paymentCode + "|SEPAY_PREFIX:SEVQR",
-      },
-    });
+    const newPaymentCode = createSePayPaymentCode();
+    const payment = await prisma.$transaction(async (tx) => {
+      // Reuse a pending invoice. Rotating its code on every click can strand a
+      // transfer already made against the previous QR and prevent reconciliation.
+      const latestMembership = await tx.membership.findUnique({
+        where: { id: membershipId },
+        select: { endDate: true, memberId: true },
+      });
+      if (
+        !latestMembership ||
+        latestMembership.memberId !== membership.member.id ||
+        latestMembership.endDate.getTime() !== verified.endAt
+      ) {
+        throw Object.assign(new Error("Gói tập đã được thay đổi. Vui lòng tải lại liên kết gia hạn."), { status: 409 });
+      }
+      const existingPending = await tx.payment.findFirst({
+        where: {
+          membershipId,
+          memberId: membership.member.id,
+          branchId: membership.member.branchId,
+          status: "PENDING",
+          note: { startsWith: `RENEWAL:${membershipId}|` },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (existingPending) return existingPending;
+      return tx.payment.create({
+        data: {
+          branchId: membership.member.branchId,
+          memberId: membership.member.id,
+          membershipId,
+          amount: membership.package.price,
+          method: "BANK_TRANSFER",
+          status: "PENDING",
+          expiresAt,
+          note: "RENEWAL:" + membershipId + "|SEPAY_CODE:" + newPaymentCode + "|SEPAY_PREFIX:SEVQR",
+        },
+      });
+    }, { isolationLevel: "Serializable" });
+    const paymentCode = payment.note?.match(/(?:^|\|)SEPAY_CODE:([A-Z0-9]+)/i)?.[1];
+    if (!paymentCode) {
+      throw Object.assign(new Error("Hóa đơn gia hạn không có mã SePay hợp lệ. Vui lòng liên hệ trung tâm."), { status: 409 });
+    }
+    const qr = await getPaymentQr(membership.member.branchId, Number(payment.amount), paymentCode);
     return res.json({
       data: {
         action: "payment_required",
         paymentId: payment.id,
         amount: Number(membership.package.price),
         packageName: membership.package.name,
-        expiresAt,
+        expiresAt: payment.expiresAt ?? expiresAt,
         ...qr,
-        message: "Vui lòng thanh toán trong 7 phút để hoàn tất gia hạn.",
+        message: payment.expiresAt && payment.expiresAt.getTime() <= Date.now()
+          ? "QR của yêu cầu này đã hết hạn. Nếu bạn đã chuyển khoản trước hạn, hãy thông báo để nhân viên đối soát; vui lòng không chuyển lại."
+          : "Vui lòng thanh toán trong 7 phút để hoàn tất gia hạn.",
       },
     });
   } catch (error) {
     console.error("[renewal] create payment failed", error);
     const status = (error as any)?.status;
     if (status) return res.status(status).json({ message: (error as any).message });
+    if ((error as any)?.code === "P2034") {
+      return res.status(409).json({ message: "Yêu cầu gia hạn vừa được tạo ở thao tác khác. Vui lòng tải lại liên kết." });
+    }
     return res.status(500).json({ message: "Không thể tạo yêu cầu thanh toán gia hạn." });
   }
 });
@@ -150,10 +177,10 @@ publicRenewalRoutes.post("/:membershipId/payment", async (req, res) => {
       where: { id: paymentId, membershipId, note: { startsWith: "RENEWAL:" } },
     });
     if (!payment) return res.status(404).json({ message: "Không tìm thấy giao dịch gia hạn." });
-    if (payment.expiresAt && payment.expiresAt.getTime() <= Date.now() && payment.status === "PENDING") {
-      await prisma.payment.update({ where: { id: payment.id }, data: { status: "CANCELLED" } });
-      return res.status(410).json({ message: "Mã QR đã hết hạn. Yêu cầu gia hạn đã được hủy." });
-    }
+    // Không tự hủy hóa đơn chỉ vì QR hết hạn: hội viên có thể đã chuyển tiền
+    // trong thời hạn nhưng thông báo đến muộn. Giữ PENDING để nhân viên có thể
+    // đối soát giao dịch SePay theo transaction time và expiresAt.
+    const qrExpired = Boolean(payment.expiresAt && payment.expiresAt.getTime() <= Date.now());
     if (payment.status === "CANCELLED") {
       return res.status(410).json({ message: "Yêu cầu gia hạn đã bị hủy." });
     }
@@ -164,7 +191,9 @@ publicRenewalRoutes.post("/:membershipId/payment", async (req, res) => {
       return res.status(202).json({
         data: {
           action: "awaiting_confirmation",
-          message: "Đã ghi nhận thông báo thanh toán. Gói tập chỉ được gia hạn sau khi nhân viên xác minh và xác nhận giao dịch.",
+          message: qrExpired
+            ? "Đã ghi nhận thông báo. QR đã hết hạn; nếu bạn chuyển khoản trước thời điểm hết hạn, nhân viên sẽ kiểm tra giao dịch. Vui lòng không chuyển lại."
+            : "Đã ghi nhận thông báo thanh toán. Gói tập chỉ được gia hạn sau khi nhân viên xác minh và xác nhận giao dịch.",
         },
       });
     }
@@ -203,7 +232,9 @@ publicRenewalRoutes.post("/:membershipId/payment", async (req, res) => {
     return res.status(202).json({
       data: {
         action: "awaiting_confirmation",
-        message: "Đã ghi nhận thông báo thanh toán. Gói tập chỉ được gia hạn sau khi nhân viên xác minh và xác nhận giao dịch.",
+        message: qrExpired
+          ? "Đã ghi nhận thông báo. QR đã hết hạn; nếu bạn chuyển khoản trước thời điểm hết hạn, nhân viên sẽ kiểm tra giao dịch. Vui lòng không chuyển lại."
+          : "Đã ghi nhận thông báo thanh toán. Gói tập chỉ được gia hạn sau khi nhân viên xác minh và xác nhận giao dịch.",
       },
     });
   } catch (error) {

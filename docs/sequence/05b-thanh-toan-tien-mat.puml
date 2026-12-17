@@ -1,0 +1,43 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 27
+skinparam titleFontSize 42
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 28
+skinparam sequenceParticipantFontSize 27
+skinparam sequenceMessageFontSize 26
+skinparam sequenceGroupFontSize 25
+skinparam sequenceNoteFontSize 24
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 30
+title THANH TOÁN - XÁC NHẬN TIỀN MẶT
+autonumber
+
+actor "Admin / Staff" as Staff
+boundary "Giao diện thanh toán" as UI
+control "Payments Routes" as API
+entity "Payment" as Payment
+database "PostgreSQL" as DB
+
+Staff -> UI: Chọn hóa đơn và xác nhận đã nhận tiền
+UI -> API: POST /api/payments/:id/confirm
+API -> DB: Kiểm tra hóa đơn và trạng thái hiện tại
+DB --> API: Kết quả kiểm tra
+
+alt Hóa đơn hợp lệ và còn PENDING
+    API -> Payment: Chuyển trạng thái sang PAID
+    Payment -> DB: Lưu PAID và paidAt
+    DB --> API: Xác nhận đã cập nhật
+    API --> UI: Thanh toán thành công
+    UI --> Staff: Hiển thị PAID
+else Hóa đơn không hợp lệ hoặc đã xử lý
+    API --> UI: Từ chối xác nhận
+    UI --> Staff: Hiển thị lý do, giữ nguyên dữ liệu
+end
+@enduml

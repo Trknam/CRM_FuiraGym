@@ -1,98 +1,43 @@
 @startuml
 !theme plain
-title Sequence - Tạo và xem giáo án tập luyện bằng AI
-autonumber
 skinparam defaultFontName Arial
-skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 22
-skinparam sequenceActorFontSize 20
-skinparam sequenceParticipantFontSize 20
-skinparam sequenceMessageFontSize 19
-skinparam sequenceGroupFontSize 19
-skinparam sequenceNoteFontSize 18
-skinparam sequenceReferenceFontSize 18
-skinparam sequenceArrowThickness 2
-skinparam ParticipantBorderThickness 2
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title AI WORKOUT - NHẬP TIÊU CHÍ TẠO GIÁO ÁN
+autonumber
 
 actor "Admin / Staff / Hội viên" as User
-boundary "Giao diện AI Workout" as AIUI
-control "Workouts Routes" as Workout
-control "Rule Engine" as Rules
-control "Vector Search" as Vector
-control "Embedding Service" as Embedding
-control "AI Provider (Gemini / Ollama)" as AI
-entity "Exercise Catalog" as Exercise
-entity "WorkoutPlan / WorkoutDay / WorkoutExercise" as Plan
-database "PostgreSQL + pgvector" as DB
+boundary "Giao diện AI Workout" as UI
+control "Workouts Routes" as API
 
-User -> AIUI: Chọn hội viên, mục tiêu, trình độ, buổi/tuần, thời lượng, thiết bị, sở thích và hạn chế
-AIUI -> Workout: POST /api/workouts
-Workout -> Workout: Kiểm tra dữ liệu và phạm vi hội viên
-alt Thiếu hội viên / mục tiêu hoặc thông số ngoài giới hạn
-    Workout --> AIUI: 400 - Dữ liệu không hợp lệ
-    AIUI --> User: Hiển thị yêu cầu điều chỉnh
-else Dữ liệu hợp lệ
-    Workout -> DB: Lấy hồ sơ hội viên và kho bài tập ACTIVE
-    DB --> Workout: Dữ liệu hội viên + danh sách bài tập
-    Workout -> Rules: Lọc bài theo mục tiêu, trình độ, thiết bị, hạn chế và sở thích
-    Rules --> Workout: Danh sách bài tập an toàn, phù hợp
+User -> UI: Mở chức năng tạo giáo án
+UI --> User: Hiển thị biểu mẫu tiêu chí
+User -> UI: Nhập mục tiêu và trình độ
+User -> UI: Chọn số buổi và thời lượng
+User -> UI: Khai báo thiết bị, hạn chế và sở thích
+User -> UI: Gửi yêu cầu tạo giáo án
+UI -> API: POST /api/workouts
+API -> API: Xác thực người dùng và quyền truy cập
+API -> API: Kiểm tra dữ liệu đầu vào
 
-    alt Có dưới 4 bài phù hợp
-        Workout --> AIUI: 422 - Không đủ bài tập phù hợp
-        AIUI --> User: Yêu cầu điều chỉnh tiêu chí
-    else Có đủ bài tập
-        opt Embedding và pgvector khả dụng
-            Workout -> Vector: Xếp hạng các ứng viên đã qua lọc
-            Vector -> Embedding: Tạo embedding cho truy vấn và bài tập
-            Embedding --> Vector: Vector embedding
-            Vector -> DB: Truy vấn cosine similarity
-            DB --> Vector: Điểm tương đồng
-            Vector --> Workout: Danh sách xếp hạng
-        end
-        note right of Vector
-        Nếu embedding / pgvector không khả dụng,
-        hệ thống tiếp tục dùng thứ tự Rule Engine.
-        end note
-
-        Workout -> AI: Gửi prompt + tối đa 32 bài phù hợp
-        AI -> AI: Sinh cấu trúc giáo án
-        AI --> Workout: JSON kế hoạch
-        Workout -> Workout: Chuẩn hóa và kiểm tra bài tập, số buổi, cấu trúc kế hoạch
-
-        alt Kế hoạch lần đầu chưa hợp lệ
-            Workout -> AI: Gửi prompt kèm lý do cần hiệu chỉnh
-            AI --> Workout: JSON kế hoạch hiệu chỉnh
-            Workout -> Workout: Kiểm tra kết quả lần 2
-        end
-
-        alt Không tạo được kế hoạch hợp lệ sau tối đa 2 lần
-            Workout --> AIUI: 502 / 503 / 504 - AI lỗi hoặc quá thời gian
-            AIUI --> User: Thông báo thử lại, chưa lưu giáo án
-        else Kế hoạch hợp lệ
-            Workout -> DB: Transaction: tạo WorkoutPlan
-            Workout -> DB: Tạo WorkoutDay theo từng ngày
-            Workout -> DB: Tạo WorkoutExercise cho từng bài
-            DB --> Workout: Giáo án đã lưu
-            Workout -> DB: Ghi AuditLog (best-effort)
-            Workout --> AIUI: 201 - Giáo án + tóm tắt + lưu ý an toàn
-            AIUI --> User: Hiển thị giáo án đã tạo
-        end
-    end
-end
-
-opt Xem danh sách / lịch sử giáo án
-    User -> AIUI: Mở giáo án đã lưu
-    AIUI -> Workout: GET /api/workouts
-    Workout -> DB: Lấy tối đa 20 giáo án và các ngày / bài tập liên quan
-    DB --> Workout: Danh sách giáo án
-    Workout --> AIUI: Trả giáo án theo quyền truy cập
-    AIUI --> User: Hiển thị lịch tập
-    opt In giáo án
-        User -> AIUI: Chọn In
-        AIUI --> User: Mở nội dung giáo án để in
-    end
+alt Thiếu dữ liệu hoặc ngoài giới hạn
+    API --> UI: 400 - Dữ liệu không hợp lệ
+    UI --> User: Hiển thị lỗi và yêu cầu điều chỉnh
+else Tiêu chí hợp lệ
+    API --> UI: Xác nhận tiêu chí hợp lệ
+    UI --> User: Chuyển sang bước lọc bài tập
 end
 @enduml

@@ -21,6 +21,9 @@ const transaction = {
     const current = { status: "PENDING", ...original };
     strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)(current, original), true);
     strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, status: "PAID" }, original), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, status: "CANCELLED" }, original), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, status: "EXPIRED" }, original), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, status: "FAILED" }, original), false);
     strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, method: "CASH" }, original), false);
     strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)(current, { ...original, method: "CASH" }), false);
     strict_1.default.equal((0, sepay_reconciliation_1.isCurrentPendingBankTransferSnapshot)({ ...current, amount: 6000 }, original), false);
@@ -29,6 +32,8 @@ const transaction = {
 (0, node_test_1.default)("không lưu cache PENDING nếu trạng thái đã đổi hoặc cache generation bị invalidate", () => {
     strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("PENDING", 3, 3), true);
     strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("PAID", 3, 3), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("CANCELLED", 3, 3), false);
+    strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("EXPIRED", 3, 3), false);
     strict_1.default.equal((0, sepay_reconciliation_1.shouldCachePendingReconciliation)("PENDING", 3, 4), false);
 });
 (0, node_test_1.default)("Nội dung QR mới bắt đầu bằng SEVQR và giữ nguyên mã đối soát", () => {

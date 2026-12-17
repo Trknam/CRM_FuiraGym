@@ -1,0 +1,48 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title AI WORKOUT - XEM LỊCH SỬ VÀ IN GIÁO ÁN
+autonumber
+
+actor "Admin / Staff / Hội viên" as User
+boundary "Giao diện AI Workout" as UI
+control "Workouts Routes" as API
+entity "WorkoutPlan" as Plan
+database "PostgreSQL" as DB
+
+User -> UI: Mở danh sách giáo án
+UI -> API: GET /api/workouts
+API -> API: Kiểm tra quyền và phạm vi dữ liệu
+API -> DB: Truy vấn tối đa 20 giáo án được phép xem
+DB --> API: Trả danh sách giáo án
+API --> UI: Trả dữ liệu giáo án
+UI --> User: Hiển thị lịch sử và trạng thái
+
+User -> UI: Chọn xem chi tiết giáo án
+UI -> API: Yêu cầu chi tiết giáo án
+API -> Plan: Kiểm tra quyền truy cập giáo án
+Plan -> DB: Lấy nội dung và các buổi tập
+DB --> Plan: Trả nội dung giáo án
+Plan --> API: Trả chi tiết hợp lệ
+API --> UI: Hiển thị nội dung chi tiết
+UI --> User: Mở giáo án
+
+User -> UI: Chọn In giáo án
+UI -> UI: Chuẩn bị bố cục bản in
+UI --> User: Mở hộp thoại in
+@enduml

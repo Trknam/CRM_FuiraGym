@@ -2,6 +2,7 @@ import { prisma } from "../db/prisma";
 import { env } from "../config/env";
 import { randomBytes } from "node:crypto";
 import { hasExactMembershipPayment, isPendingPurchaseMembership } from "./membership-eligibility";
+import { matchesUpgradeAmount, parseUpgradePaymentNote } from "./upgrade-payment";
 
 type SePayTransaction = {
   id: string;
@@ -437,8 +438,32 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
     if (current.expiresAt && transactionTime.getTime() > current.expiresAt.getTime()) {
       return { status: "EXPIRED" as const, alreadyPaid: false };
     }
-    if (current.note?.startsWith("RENEWAL:") && (!current.membership || current.membership.memberId !== current.memberId)) {
-      throw new Error("Giao dịch gia hạn không liên kết đúng gói tập của hội viên; cần kiểm tra thủ công.");
+    if (current.note?.startsWith("RENEWAL:")) {
+      const membership = current.membership;
+      if (
+        !membership ||
+        current.membershipId !== membership.id ||
+        !current.note.startsWith(`RENEWAL:${membership.id}|`) ||
+        membership.memberId !== current.memberId ||
+        current.member.branchId !== current.branchId ||
+        membership.package.branchId !== current.branchId ||
+        Number(current.amount) !== Number(membership.package.price)
+      ) {
+        throw Object.assign(new Error("Giao dịch gia hạn không khớp hội viên, gói tập, cơ sở hoặc số tiền; cần kiểm tra thủ công."), { status: 409 });
+      }
+      const otherPendingRenewals = await tx.payment.count({
+        where: {
+          id: { not: current.id },
+          membershipId: membership.id,
+          memberId: current.memberId,
+          branchId: current.branchId,
+          status: "PENDING",
+          note: { startsWith: `RENEWAL:${membership.id}|` },
+        },
+      });
+      if (otherPendingRenewals > 0) {
+        throw Object.assign(new Error("Gói tập đang có hóa đơn gia hạn khác chờ thanh toán. Cần hủy hoặc đối soát hóa đơn trùng trước."), { status: 409 });
+      }
     }
 
     const duplicate = await tx.payment.findFirst({
@@ -479,6 +504,55 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
       if (activated.count !== 1) {
         throw Object.assign(new Error("Gói tập đã thay đổi trước khi xác nhận SePay. Vui lòng kiểm tra lại."), { status: 409 });
       }
+    }
+
+    // Nâng cấp qua chuyển khoản phải cập nhật gói cũ/mới trong cùng transaction
+    // với việc ghi nhận tiền SePay; nếu không hóa đơn có thể PAID nhưng gói mới vẫn khóa.
+    if (current.note?.startsWith("UPGRADE_PENDING:")) {
+      if (!current.membership) {
+        throw Object.assign(new Error("Giao dịch nâng cấp không liên kết gói đích; cần kiểm tra thủ công."), { status: 409 });
+      }
+      const upgradeLink = parseUpgradePaymentNote(current.note, current.membership.id);
+      if (!upgradeLink) {
+        throw Object.assign(new Error("Thông tin liên kết giao dịch nâng cấp không hợp lệ."), { status: 409 });
+      }
+      const previousMembership = await tx.membership.findFirst({
+        where: {
+          id: upgradeLink.previousMembershipId,
+          memberId: current.memberId,
+          status: { in: ["ACTIVE", "EXPIRED"] },
+        },
+      });
+      const targetMembership = current.membership;
+      if (
+        !previousMembership ||
+        targetMembership.memberId !== current.memberId ||
+        targetMembership.status !== "CANCELLED" ||
+        targetMembership.note !== "UPGRADE_PENDING_FROM:" + previousMembership.id ||
+        current.member.branchId !== current.branchId ||
+        targetMembership.package.branchId !== current.branchId
+      ) {
+        throw Object.assign(new Error("Giao dịch không còn khớp với hội viên hoặc gói nâng cấp. Cần kiểm tra thủ công."), { status: 409 });
+      }
+      if (!matchesUpgradeAmount(Number(current.amount), Number(previousMembership.price), Number(targetMembership.price))) {
+        throw Object.assign(new Error("Số tiền SePay không khớp phần chênh lệch gói tập."), { status: 409 });
+      }
+      await tx.membership.update({ where: { id: previousMembership.id }, data: { status: "CANCELLED" } });
+      await tx.membership.update({
+        where: { id: targetMembership.id },
+        data: {
+          status: targetMembership.endDate > new Date() ? "ACTIVE" : "EXPIRED",
+          note: "Nâng cấp được kích hoạt sau khi xác nhận thanh toán ngày " + new Date().toLocaleDateString("vi-VN"),
+          renewalReminderSentAt: null,
+        },
+      });
+      await tx.payment.update({
+        where: { id: current.id },
+        data: {
+          note: "UPGRADE_COMPLETED:" + previousMembership.id + "|TARGET_MEMBERSHIP:" + targetMembership.id
+            + (code ? "|SEPAY_CODE:" + code : "") + metadata,
+        },
+      });
     }
 
     if (current.note?.startsWith("RENEWAL:") && current.membership) {

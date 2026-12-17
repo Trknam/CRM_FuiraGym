@@ -1,0 +1,48 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 29
+skinparam titleFontSize 46
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 30
+skinparam sequenceParticipantFontSize 29
+skinparam sequenceMessageFontSize 28
+skinparam sequenceGroupFontSize 27
+skinparam sequenceNoteFontSize 26
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 40
+title GIA HẠN CÔNG KHAI - NHÂN VIÊN ĐỐI SOÁT VÀ XÁC NHẬN
+autonumber
+
+actor "Admin / Staff" as Staff
+boundary "Giao diện thanh toán quản lý" as StaffUI
+control "Payments Routes" as Payments
+control "SePay Reconciliation" as SePay
+database "PostgreSQL" as DB
+participant "SePay / Ngân hàng" as Bank
+
+Staff -> StaffUI: Mở giao dịch gia hạn chờ xác nhận
+StaffUI -> Payments: Yêu cầu xác nhận Payment
+Payments -> SePay: Đối soát mã, số tiền, tài khoản và thời điểm
+SePay -> Bank: Tra cứu giao dịch tiền vào
+Bank --> SePay: Thông tin giao dịch
+SePay -> SePay: Kiểm tra tính khớp và hợp lệ
+
+alt Giao dịch khớp và hợp lệ
+    SePay -> DB: Transaction: Payment = PAID
+    SePay -> DB: Cập nhật Membership ACTIVE và ngày hết hạn
+    DB --> SePay: Xác nhận transaction
+    SePay --> Payments: Đối soát thành công
+    Payments --> StaffUI: Xác nhận gia hạn thành công
+    StaffUI --> Staff: Hiển thị ngày hết hạn mới
+else Chưa khớp hoặc cần rà soát
+    SePay --> Payments: PENDING / cần kiểm tra
+    Payments --> StaffUI: Không tự động gia hạn
+    StaffUI --> Staff: Yêu cầu kiểm tra chứng từ
+end
+@enduml

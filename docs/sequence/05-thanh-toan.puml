@@ -1,85 +1,44 @@
 @startuml
 !theme plain
-title Sequence - Tạo và xác nhận thanh toán
-autonumber
 skinparam defaultFontName Arial
-skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 22
-skinparam sequenceActorFontSize 20
-skinparam sequenceParticipantFontSize 20
-skinparam sequenceMessageFontSize 19
-skinparam sequenceGroupFontSize 19
-skinparam sequenceNoteFontSize 18
-skinparam sequenceReferenceFontSize 18
-skinparam sequenceArrowThickness 2
-skinparam ParticipantBorderThickness 2
+skinparam defaultFontSize 27
+skinparam titleFontSize 42
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 28
+skinparam sequenceParticipantFontSize 27
+skinparam sequenceMessageFontSize 26
+skinparam sequenceGroupFontSize 25
+skinparam sequenceNoteFontSize 24
+skinparam sequenceArrowThickness 3
+skinparam ParticipantBorderThickness 3
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 30
+title THANH TOÁN - TẠO HÓA ĐƠN
+autonumber
 
 actor "Admin / Staff" as Staff
-actor "Hội viên" as Member
-boundary "Giao diện thanh toán" as PaymentUI
-boundary "Member Portal" as Portal
-control "Payments Routes" as Payments
-control "SePay Reconciliation" as SePayService
-entity "Giao dịch Payment" as Payment
+boundary "Giao diện thanh toán" as UI
+control "Payments Routes" as API
+entity "Payment" as Payment
 entity "Membership" as Membership
 database "PostgreSQL" as DB
-participant "SePay / Ngân hàng" as Bank
 
-Staff -> PaymentUI: Chọn hội viên, gói và số tiền
-PaymentUI -> Payments: POST /api/payments
-Payments -> DB: Kiểm tra hội viên và Membership
-DB --> Payments: Dữ liệu hợp lệ
-Payments -> Payment: Tạo Payment status=PENDING
-Payment -> DB: Lưu giao dịch (nếu chuyển khoản: tạo mã SePay)
-DB --> Payment: Payment ID + mã giao dịch
-Payment --> Payments: Thông tin giao dịch
-Payments --> PaymentUI: Trả hóa đơn chờ thanh toán
-PaymentUI --> Staff: Hiển thị hóa đơn
+Staff -> UI: Chọn hội viên, gói tập và phương thức
+UI -> API: POST /api/payments
+API -> DB: Kiểm tra hội viên và gói tập
+DB --> API: Thông tin hợp lệ
+API -> Payment: Tạo giao dịch PENDING
+Payment -> DB: Lưu hóa đơn và mã giao dịch
+DB --> Payment: Payment ID và mã SePay (nếu chuyển khoản)
+Payment --> API: Thông tin hóa đơn
+API --> UI: Trả hóa đơn chờ thanh toán
+UI --> Staff: Hiển thị hóa đơn và trạng thái PENDING
 
-alt Phương thức tiền mặt
-    Staff -> PaymentUI: Xác nhận đã nhận tiền
-    PaymentUI -> Payments: POST /api/payments/:id/confirm
-    Payments -> DB: Kiểm tra giao dịch còn PENDING
-    Payments -> Payment: Cập nhật PAID + paidAt
-    Payment -> DB: Lưu trạng thái
-    DB --> Payments: Đã thanh toán
-    Payments --> PaymentUI: Xác nhận thành công
-else Phương thức chuyển khoản
-    Member -> Portal: Mở hóa đơn / yêu cầu QR
-    Portal -> Payments: Lấy thông tin QR và mã chuyển khoản
-    Payments --> Portal: QR VietQR + nội dung chuyển khoản
-    Portal --> Member: Hiển thị QR
-
-    Member -> Bank: Thực hiện chuyển khoản theo QR
-    Staff -> PaymentUI: Chọn đối soát / xác nhận giao dịch
-    PaymentUI -> Payments: POST /api/payments/:id/reconcile-sepay hoặc /confirm
-    Payments -> SePayService: Đối soát mã, số tiền, tài khoản nhận và thời điểm
-    SePayService -> Bank: Tra cứu giao dịch tiền vào qua SePay
-    Bank --> SePayService: Dữ liệu giao dịch
-    alt Khớp giao dịch hợp lệ
-        SePayService -> DB: Transaction: chuyển Payment sang PAID
-        opt Đây là giao dịch gia hạn
-            SePayService -> Membership: Tính và cập nhật ngày hết hạn
-            Membership -> DB: Lưu Membership mới
-        end
-        DB --> SePayService: Đã xác nhận
-        SePayService --> Payments: PAID
-        Payments --> PaymentUI: Đối soát thành công
-    else Chưa tìm thấy giao dịch khớp
-        SePayService --> Payments: PENDING / cần kiểm tra thủ công
-        Payments --> PaymentUI: Giữ trạng thái chờ, không tự kích hoạt
-    else Hóa đơn hết hạn hoặc đã thay đổi
-        SePayService --> Payments: EXPIRED / trạng thái xung đột
-        Payments --> PaymentUI: Yêu cầu nhân viên kiểm tra
-    end
-end
-
-Payments --> Staff: Hiển thị trạng thái cuối
-note over PaymentUI,Bank
-CARD có trong danh sách giá trị phương thức thanh toán,
-nhưng chưa có luồng cổng thanh toán thẻ riêng trong backend.
+note over UI,DB
+    Hóa đơn được tạo trước khi xác nhận thanh toán.
+    Gói tập chỉ được kích hoạt sau khi giao dịch hợp lệ.
 end note
 @enduml

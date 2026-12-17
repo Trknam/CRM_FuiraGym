@@ -416,14 +416,53 @@ exports.paymentsRoutes.patch("/", async (req, res) => {
         });
         if (!existing)
             return res.status(404).json({ message: "Không tìm thấy giao dịch." });
+        const requestedStatus = statusMap[String(b.status)] ?? existing.status;
         if (existing.note?.startsWith("RENEWAL:")) {
-            return res.status(400).json({ message: "Không sửa trạng thái giao dịch gia hạn tại đây. Hãy dùng thao tác Xác nhận thanh toán để cập nhật gói tập đồng bộ." });
+            if (existing.status !== "PENDING") {
+                return res.status(409).json({ message: "Chỉ có thể hủy hóa đơn gia hạn đang chờ thanh toán." });
+            }
+            if (requestedStatus !== "CANCELLED") {
+                return res.status(400).json({ message: "Không sửa số tiền hoặc phương thức của hóa đơn gia hạn. Chỉ có thể xác nhận thanh toán sau đối soát hoặc hủy hóa đơn." });
+            }
+            if (existing.note.includes("|MEMBER_REPORTED_PAID:")) {
+                return res.status(409).json({ message: "Hội viên đã báo chuyển khoản. Không hủy hóa đơn trước khi nhân viên kiểm tra giao dịch ngân hàng và xử lý đối soát." });
+            }
+            const cancelledAt = new Date();
+            const cancelled = await prisma_1.prisma.$transaction(async (tx) => {
+                const claimed = await tx.payment.updateMany({
+                    where: { id: existing.id, status: "PENDING", note: existing.note },
+                    data: {
+                        status: "CANCELLED",
+                        paidAt: null,
+                        note: existing.note + "|CANCELLED_BY_STAFF:" + cancelledAt.toISOString(),
+                    },
+                });
+                if (claimed.count !== 1)
+                    return null;
+                return tx.payment.findUniqueOrThrow({
+                    where: { id: existing.id },
+                    include: { member: true, membership: { include: { package: true } } },
+                });
+            }, { isolationLevel: "Serializable" });
+            if (!cancelled)
+                return res.status(409).json({ message: "Hóa đơn gia hạn vừa được xử lý ở thao tác khác. Vui lòng tải lại." });
+            (0, sepay_reconciliation_1.invalidateSePayReconciliationCache)(cancelled.id);
+            await safeInvalidatePayments();
+            await safeRecordPaymentActivity({
+                req,
+                action: "đã hủy hóa đơn gia hạn",
+                entity: "payment",
+                entityId: cancelled.id,
+                targetName: cancelled.member.fullName,
+                branchId: cancelled.branchId,
+                details: "Hủy hóa đơn chờ thanh toán; giữ nguyên bản ghi để bảo toàn lịch sử. Gói hội viên chưa được gia hạn.",
+            });
+            return res.json({ data: out(cancelled), message: "Đã hủy hóa đơn gia hạn. Lịch sử được giữ lại và gói hội viên chưa thay đổi." });
         }
         if (existing.status !== "PENDING") {
             return res.status(409).json({ message: "Chỉ được chỉnh sửa giao dịch đang chờ thanh toán. Giao dịch đã thanh toán hoặc đã hủy được giữ nguyên để bảo toàn lịch sử doanh thu." });
         }
         const nextAmount = Number(b.amount ?? existing.amount);
-        const requestedStatus = statusMap[String(b.status)] ?? existing.status;
         if (!Number.isFinite(nextAmount) || nextAmount <= 0) {
             return res.status(400).json({ message: "Số tiền giao dịch phải lớn hơn 0." });
         }
@@ -507,6 +546,9 @@ exports.paymentsRoutes.delete("/", async (req, res) => {
             return res.status(404).json({ message: "Một hoặc nhiều giao dịch không tồn tại hoặc nằm ngoài phạm vi được phép." });
         if (existing.some((payment) => payment.status === "PAID")) {
             return res.status(409).json({ message: "Không thể xóa giao dịch đã thanh toán vì giao dịch này là căn cứ doanh thu và lịch sử kiểm toán." });
+        }
+        if (existing.some((payment) => payment.note?.startsWith("RENEWAL:"))) {
+            return res.status(409).json({ message: "Không xóa hóa đơn gia hạn để bảo toàn lịch sử. Hãy dùng thao tác sửa trạng thái để hủy hóa đơn đang chờ thanh toán." });
         }
         const deletedIds = existing.map((item) => item.id);
         await prisma_1.prisma.$transaction(async (tx) => {
