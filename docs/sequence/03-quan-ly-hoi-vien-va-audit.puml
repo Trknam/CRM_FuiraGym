@@ -4,34 +4,22 @@ title Sequence - Quản lý hồ sơ và tra cứu thông tin Hội viên
 autonumber
 skinparam defaultFontName Arial
 skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 25
-skinparam sequenceActorFontSize 22
-skinparam sequenceParticipantFontSize 23
-skinparam sequenceMessageFontSize 21
-skinparam sequenceGroupFontSize 20
-skinparam sequenceNoteFontSize 19
-skinparam sequenceReferenceFontSize 19
-<style>
-participant {
-  Padding 6
-}
-</style>
-skinparam BoxPadding 6
-skinparam Padding 4
-skinparam sequenceArrowThickness 3
-skinparam ArrowThickness 3
+skinparam sequenceTitleFontSize 22
+skinparam sequenceActorFontSize 20
+skinparam sequenceParticipantFontSize 20
+skinparam sequenceMessageFontSize 19
+skinparam sequenceGroupFontSize 19
+skinparam sequenceNoteFontSize 18
+skinparam sequenceReferenceFontSize 18
+skinparam sequenceArrowThickness 2
 skinparam ParticipantBorderThickness 2
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
-skinparam maxMessageSize 110
 
 actor "Admin / Staff" as Staff
-actor "Hội viên" as MemberActor
-boundary "Giao diện Hội viên" as MemberUI
-boundary "Member Portal" as Portal
+boundary "Giao diện quản lý Hội viên" as MemberUI
 control "Members Routes" as Members
-control "Auth Routes" as Auth
 database "PostgreSQL" as DB
 collections "Valkey Cache" as Cache
 control "Activity Service" as Activity
@@ -77,22 +65,4 @@ Members -> Activity: Ghi nhận thao tác (best-effort)
 Members --> MemberUI: Trả hồ sơ cập nhật
 MemberUI --> Staff: Hiển thị kết quả
 
-opt Hội viên tự cập nhật thông tin cá nhân
-    MemberActor -> Portal: Chỉnh sửa hồ sơ của chính mình
-    Portal -> Auth: PATCH /api/auth/me
-    Auth -> DB: Kiểm tra trùng email / SĐT
-    Auth -> DB: Transaction cập nhật User và Member được liên kết
-    DB --> Auth: Hồ sơ đã cập nhật
-    Auth --> Portal: Thông tin cá nhân mới
-    Portal --> MemberActor: Hiển thị kết quả
-end
-
-opt Xem lịch sử hội viên
-    Staff -> MemberUI: Mở chi tiết hội viên
-    MemberUI -> Members: GET /api/members/:id
-    Members -> DB: Lấy hồ sơ, gói, thanh toán, check-in liên quan
-    DB --> Members: Dữ liệu chi tiết
-    Members --> MemberUI: Trả chi tiết
-    MemberUI --> Staff: Hiển thị thông tin và lịch sử
-end
 @enduml

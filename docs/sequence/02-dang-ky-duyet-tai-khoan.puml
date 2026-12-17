@@ -3,28 +3,19 @@ title Sequence - Đăng ký tài khoản Hội viên
 !theme plain
 autonumber
 skinparam defaultFontName Arial
-skinparam defaultFontSize 22
-skinparam sequenceTitleFontSize 27
-skinparam sequenceActorFontSize 24
-skinparam sequenceParticipantFontSize 24
-skinparam sequenceMessageFontSize 22
-skinparam sequenceGroupFontSize 22
-skinparam sequenceNoteFontSize 21
-skinparam sequenceReferenceFontSize 21
-<style>
-participant {
-  Padding 12
-}
-</style>
-skinparam BoxPadding 8
-skinparam Padding 6
-skinparam sequenceArrowThickness 3
-skinparam ArrowThickness 3
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 22
+skinparam sequenceActorFontSize 20
+skinparam sequenceParticipantFontSize 20
+skinparam sequenceMessageFontSize 19
+skinparam sequenceGroupFontSize 19
+skinparam sequenceNoteFontSize 18
+skinparam sequenceReferenceFontSize 18
+skinparam sequenceArrowThickness 2
 skinparam ParticipantBorderThickness 2
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
-skinparam maxMessageSize 100
 
 
 actor "Người đăng ký" as Applicant

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getVietnamDateRange = getVietnamDateRange;
 exports.getDashboardMetrics = getDashboardMetrics;
 const prisma_1 = require("../db/prisma");
+const membership_eligibility_1 = require("./membership-eligibility");
 function vietnamParts(date = new Date()) {
     const parts = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Ho_Chi_Minh",
@@ -45,12 +46,18 @@ async function getDashboardMetrics(branchIds) {
         const { year, month } = vietnamParts(cursor);
         return { date: vietnamBoundary(year, month, 1), label: `T${month}` };
     });
-    const [totalMembers, activeMembers, inactiveMembers, expiredMemberships, expiringMemberships, todayNewMembers, todayCheckIns, weekCheckIns, todayRevenue, monthRevenue, allTimeRevenue, pendingPayments, todayNewLeads, dueFollowUps, inactive14Days, recentMembers, revenuePayments,] = await Promise.all([
+    const [totalMembers, activeMembershipRows, inactiveMembers, expiredMemberships, expiringMembershipRows, todayNewMembers, todayCheckIns, weekCheckIns, todayRevenue, monthRevenue, allTimeRevenue, pendingPayments, todayNewLeads, dueFollowUps, inactiveMemberCandidates, recentMembers, revenuePayments,] = await Promise.all([
         prisma_1.prisma.member.count({ where: branchFilter }),
-        prisma_1.prisma.member.count({ where: { ...branchFilter, status: "ACTIVE", memberships: { some: { status: "ACTIVE", endDate: { gte: now } } } } }),
+        prisma_1.prisma.membership.findMany({
+            where: { member: { ...branchFilter, status: "ACTIVE" }, status: "ACTIVE", startDate: { lte: now }, endDate: { gte: now } },
+            select: { memberId: true, status: true, startDate: true, endDate: true, note: true, price: true, payments: { select: { amount: true, status: true } } },
+        }),
         prisma_1.prisma.member.count({ where: { ...branchFilter, status: "INACTIVE" } }),
         prisma_1.prisma.membership.count({ where: { member: branchFilter, endDate: { lt: now }, status: { not: "CANCELLED" } } }),
-        prisma_1.prisma.membership.count({ where: { member: branchFilter, status: "ACTIVE", endDate: { gte: now, lte: sevenDaysFromNow } } }),
+        prisma_1.prisma.membership.findMany({
+            where: { member: { ...branchFilter, status: "ACTIVE" }, status: "ACTIVE", startDate: { lte: now }, endDate: { gte: now, lte: sevenDaysFromNow } },
+            select: { memberId: true, status: true, startDate: true, endDate: true, note: true, price: true, payments: { select: { amount: true, status: true } } },
+        }),
         prisma_1.prisma.member.count({ where: { ...branchFilter, joinedAt: { gte: startOfToday, lt: startOfTomorrow } } }),
         prisma_1.prisma.checkIn.count({ where: { ...branchFilter, checkedInAt: { gte: startOfToday, lt: startOfTomorrow }, status: "VALID" } }),
         prisma_1.prisma.checkIn.count({ where: { ...branchFilter, checkedInAt: { gte: startOfSevenDaysAgo, lt: startOfTomorrow }, status: "VALID" } }),
@@ -60,10 +67,33 @@ async function getDashboardMetrics(branchIds) {
         prisma_1.prisma.payment.aggregate({ where: { ...branchFilter, status: "PENDING" }, _sum: { amount: true }, _count: { _all: true } }),
         prisma_1.prisma.lead.count({ where: { ...branchFilter, createdAt: { gte: startOfToday, lt: startOfTomorrow } } }),
         prisma_1.prisma.lead.count({ where: { ...branchFilter, status: { in: ["NEW", "POTENTIAL"] }, nextFollowUpAt: { lte: now } } }),
-        prisma_1.prisma.member.count({ where: { ...branchFilter, status: "ACTIVE", memberships: { some: { status: "ACTIVE", endDate: { gte: now } } }, checkIns: { none: { status: "VALID", checkedInAt: { gte: startOfFourteenDaysAgo, lt: startOfTomorrow } } } } }),
+        prisma_1.prisma.member.findMany({
+            where: {
+                ...branchFilter,
+                status: "ACTIVE",
+                memberships: { some: { status: "ACTIVE", startDate: { lte: now }, endDate: { gte: now } } },
+                checkIns: { none: { status: "VALID", checkedInAt: { gte: startOfFourteenDaysAgo, lt: startOfTomorrow } } },
+            },
+            select: {
+                id: true,
+                memberships: {
+                    where: { status: "ACTIVE", startDate: { lte: now }, endDate: { gte: now } },
+                    select: { status: true, startDate: true, endDate: true, note: true, price: true, payments: { select: { amount: true, status: true } } },
+                },
+            },
+        }),
         prisma_1.prisma.member.findMany({ where: branchFilter, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, fullName: true, phone: true, memberships: { orderBy: { endDate: "desc" }, take: 1, select: { endDate: true, package: { select: { name: true } } } } } }),
         prisma_1.prisma.payment.findMany({ where: { ...branchFilter, status: "PAID", paidAt: { gte: months[0].date, lt: range.startOfNextMonth } }, select: { amount: true, paidAt: true } }),
     ]);
+    const activeMemberIds = new Set(activeMembershipRows
+        .filter((membership) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(membership, now))
+        .map((membership) => membership.memberId));
+    const expiringMemberIds = new Set(expiringMembershipRows
+        .filter((membership) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(membership, now))
+        .map((membership) => membership.memberId));
+    const inactive14Days = new Set(inactiveMemberCandidates
+        .filter((member) => member.memberships.some((membership) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(membership, now)))
+        .map((member) => member.id)).size;
     const revenueByMonth = months.map(({ date, label }, index) => {
         const end = index === months.length - 1 ? range.startOfNextMonth : months[index + 1].date;
         const value = revenuePayments.filter((payment) => payment.paidAt && payment.paidAt >= date && payment.paidAt < end).reduce((sum, payment) => sum + Number(payment.amount), 0);
@@ -78,7 +108,7 @@ async function getDashboardMetrics(branchIds) {
             newLeads: todayNewLeads,
             followUps: dueFollowUps,
         },
-        members: { total: totalMembers, active: activeMembers, inactive: inactiveMembers, expiring7Days: expiringMemberships, expired: expiredMemberships },
+        members: { total: totalMembers, active: activeMemberIds.size, inactive: inactiveMembers, expiring7Days: expiringMemberIds.size, expired: expiredMemberships },
         finance: { monthRevenue: Number(monthRevenue._sum.amount ?? 0), allTimeRevenue: Number(allTimeRevenue._sum.amount ?? 0), pendingAmount: Number(pendingPayments._sum.amount ?? 0), pendingTransactions: pendingPayments._count._all },
         crm: { newLeads: todayNewLeads, dueFollowUps, inactive14Days },
         attendance: { today: todayCheckIns, last7Days: weekCheckIns },

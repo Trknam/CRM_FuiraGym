@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+title Sequence - Cập nhật thông tin cá nhân và xem lịch sử Hội viên
+autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 22
+skinparam sequenceActorFontSize 20
+skinparam sequenceParticipantFontSize 20
+skinparam sequenceMessageFontSize 19
+skinparam sequenceGroupFontSize 19
+skinparam sequenceNoteFontSize 18
+skinparam sequenceReferenceFontSize 18
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+
+
+actor "Hội viên" as MemberActor
+boundary "Member Portal" as Portal
+control "Auth Routes" as Auth
+database "PostgreSQL" as DB
+actor "Admin / Staff" as Staff
+boundary "Giao diện quản lý Hội viên" as MemberUI
+control "Members Routes" as Members
+
+== Hội viên cập nhật thông tin cá nhân ==
+MemberActor -> Portal: Chỉnh sửa hồ sơ của chính mình
+Portal -> Auth: PATCH /api/auth/me
+Auth -> DB: Kiểm tra trùng email / SĐT
+Auth -> DB: Transaction cập nhật User và Member liên kết
+DB --> Auth: Hồ sơ đã cập nhật
+Auth --> Portal: Trả thông tin cá nhân mới
+Portal --> MemberActor: Hiển thị kết quả cập nhật
+
+== Admin / Staff xem lịch sử hội viên ==
+Staff -> MemberUI: Mở chi tiết hội viên
+MemberUI -> Members: GET /api/members/:id
+Members -> DB: Lấy hồ sơ, gói tập, thanh toán và check-in
+DB --> Members: Dữ liệu chi tiết
+Members --> MemberUI: Trả thông tin và lịch sử
+MemberUI --> Staff: Hiển thị chi tiết hội viên
+@enduml

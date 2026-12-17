@@ -9,6 +9,7 @@ const valkey_1 = require("../cache/valkey");
 const keys_1 = require("../cache/keys");
 const auth_1 = require("../validation/auth");
 const member_payment_history_1 = require("../services/member-payment-history");
+const membership_eligibility_1 = require("../services/membership-eligibility");
 const sepay_reconciliation_1 = require("../services/sepay-reconciliation");
 exports.memberPortalRoutes = (0, express_1.Router)();
 async function resolveMember(userId) {
@@ -32,7 +33,7 @@ async function loadPortalData(memberId, section) {
         include: {
             memberships: includeMemberships ? {
                 orderBy: [{ status: "asc" }, { endDate: "desc" }],
-                include: { package: true },
+                include: { package: true, payments: { select: { amount: true, status: true } } },
             } : false,
             checkIns: includeCheckIns ? { orderBy: { checkedInAt: "desc" } } : false,
             payments: includePayments ? { orderBy: { createdAt: "desc" }, include: { membership: { include: { package: true } } } } : false,
@@ -56,8 +57,11 @@ async function loadPortalData(memberId, section) {
     });
     if (!member)
         return null;
-    const memberships = member.memberships ?? [];
-    const activeMembership = memberships.find((item) => item.status === "ACTIVE" && item.endDate >= now) ??
+    const memberships = (member.memberships ?? []).map((item) => ({
+        ...item,
+        operationalStatus: (0, membership_eligibility_1.getMembershipOperationalStatus)(item),
+    }));
+    const activeMembership = memberships.find((item) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(item, now)) ??
         [...memberships].sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ??
         null;
     // Không đoán tên gói khi hóa đơn cũ thiếu membershipId và không khớp duy nhất.

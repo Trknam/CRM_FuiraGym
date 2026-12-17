@@ -11,6 +11,7 @@ const authorization_1 = require("../auth/authorization");
 const date_time_1 = require("../utils/date-time");
 const activity_1 = require("../services/activity");
 const email_1 = require("../services/email");
+const membership_eligibility_1 = require("../services/membership-eligibility");
 const methods = {
     "QR Code": "QR_CODE",
     "Quầy lễ tân": "FRONT_DESK",
@@ -80,12 +81,13 @@ exports.checkinsRoutes.get("/eligible-members", async (req, res) => {
                     },
                     orderBy: { endDate: "desc" },
                     take: 1,
-                    include: { package: true },
+                    include: { package: true, payments: { select: { amount: true, status: true } } },
                 },
             },
         });
+        const eligibleMembers = members.filter((member) => member.memberships.some((membership) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(membership, now)));
         return res.json({
-            data: members.map((member) => ({
+            data: eligibleMembers.map((member) => ({
                 id: member.id,
                 name: member.fullName,
                 memberCode: member.memberCode,
@@ -153,10 +155,11 @@ exports.checkinsRoutes.post("/scan", async (req, res) => {
                     },
                     orderBy: { endDate: "desc" },
                     take: 1,
+                    include: { payments: { select: { amount: true, status: true } } },
                 },
             },
         });
-        if (!member || member.memberships.length === 0) {
+        if (!member || !member.memberships.some((membership) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(membership, checkedInAt))) {
             return res.status(400).json({
                 message: "QR không hợp lệ hoặc hội viên đã hết hạn/ngừng hoạt động.",
             });
@@ -242,10 +245,11 @@ exports.checkinsRoutes.post("/", async (req, res) => {
                     },
                     orderBy: { endDate: "desc" },
                     take: 1,
+                    include: { payments: { select: { amount: true, status: true } } },
                 },
             },
         });
-        if (!member || member.memberships.length === 0) {
+        if (!member || !member.memberships.some((membership) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(membership, checkedInAt))) {
             return res.status(400).json({
                 message: "Hội viên không hoạt động hoặc gói tập đã hết hạn tại thời điểm check-in.",
             });
@@ -312,10 +316,11 @@ exports.checkinsRoutes.patch("/", async (req, res) => {
                     },
                     orderBy: { endDate: "desc" },
                     take: 1,
+                    include: { payments: { select: { amount: true, status: true } } },
                 },
             },
         });
-        if (!member || member.memberships.length === 0) {
+        if (!member || !member.memberships.some((membership) => (0, membership_eligibility_1.isMembershipEligibleForCheckIn)(membership, checkedInAt))) {
             return res.status(400).json({
                 message: "Hội viên không hoạt động hoặc gói tập đã hết hạn tại thời điểm check-in.",
             });

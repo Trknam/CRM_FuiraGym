@@ -1,109 +1,285 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { BarChart3, CheckCircle2, CircleDollarSign, Clock3, RefreshCw, Users, UserRoundCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, CalendarDays, CheckCircle2, Clock3, CreditCard, Download, RefreshCw, TrendingDown, TrendingUp, UserRoundCheck, Users, Wallet } from "lucide-react";
 import { PageTitle } from "@/components/ui/page-title";
 
-type ReportItem = { id: string; name: string; type: string; period: string; status: string };
+type SeriesItem = { key: string; label: string; value: number };
+type BreakdownItem = { label: string; value: number; key?: string };
+type ReportData = {
+    filters: { from: string; to: string; groupBy: "day" | "week" | "month"; timezone: string; maxRangeDays: number };
+    overview: {
+        paidRevenue: number; paidTransactions: number; averagePayment: number; pendingAmount: number; pendingTransactions: number;
+        newMembers: number; activeMembersCurrent: number; expiringMembersIn7Days: number; expiredMemberships: number;
+        inactiveOrBlockedMembers: number; validCheckIns: number;
+        previousPeriod: { from: string; to: string; paidRevenue: number; paidTransactions: number; newMembers: number; validCheckIns: number; leadsCreated: number };
+        comparison: { revenueChangePercent: number | null; newMembersChange: number; checkInsChange: number; leadsChange: number };
+    };
+    revenue: { series: SeriesItem[]; byMethod: BreakdownItem[]; byPackage: BreakdownItem[] };
+    members: { series: SeriesItem[]; activeCurrent: number; expiringIn7Days: number; expiredMemberships: number; inactiveOrBlocked: number };
+    attendance: { series: SeriesItem[]; byWeekday: BreakdownItem[]; byHour: Array<{ label: string; hour: number; value: number }> };
+    crm: {
+        leadsCreated: number; convertedLeads: number; openLeads: number; unqualifiedLeads: number; conversionRate: number;
+        activitiesCreated: number; completedActivities: number; pendingActivities: number; overdueActivitiesCurrent: number;
+        leadsBySource: BreakdownItem[]; activitiesByType: BreakdownItem[]; series: SeriesItem[]; conversionRateBasis: string;
+    };
+    generatedAt: string;
+};
 
-function parseMoney(value: string) {
-    const number = Number(value.replace(/[^\d-]/g, ""));
-    return Number.isFinite(number) ? number : 0;
+const money = (value: number) => `${Math.round(value).toLocaleString("vi-VN")} đ`;
+const count = (value: number) => value.toLocaleString("vi-VN");
+
+function localDate(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
 }
 
-function money(value: number) {
-    return `${Math.round(value).toLocaleString("vi-VN")} VNĐ`;
-}
-
-function iconFor(type: string) {
-    if (type === "Doanh thu") return CircleDollarSign;
-    if (type === "Thanh toán") return CheckCircle2;
-    if (type === "Hội viên") return Users;
-    if (type === "Check-in") return UserRoundCheck;
-    return BarChart3;
+function daysAgo(days: number) {
+    const date = new Date();
+    date.setDate(date.getDate() - days);
+    return localDate(date);
 }
 
 export function ReportsDashboard() {
-    const [items, setItems] = useState<ReportItem[]>([]);
+    const [from, setFrom] = useState(() => daysAgo(29));
+    const [to, setTo] = useState(() => localDate(new Date()));
+    const [groupBy, setGroupBy] = useState<"day" | "week" | "month">("day");
+    const [data, setData] = useState<ReportData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
         setError("");
         try {
-            const response = await fetch("/api/reports", { cache: "no-store" });
+            const query = new URLSearchParams({ from, to, groupBy });
+            const response = await fetch(`/api/reports?${query.toString()}`, { cache: "no-store", credentials: "include" });
             const result = await response.json();
-            if (!response.ok) throw new Error(result.message || "Không thể tải báo cáo.");
-            setItems(Array.isArray(result.data) ? result.data : []);
-            setUpdatedAt(new Date());
+            if (response.status === 401) {
+                window.location.replace("/login");
+                return;
+            }
+            if (!response.ok) throw new Error(result.message || "Không thể tải phân tích báo cáo.");
+            setData(result.data as ReportData);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Không thể tải báo cáo.");
+            setData(null);
+            setError(err instanceof Error ? err.message : "Không thể tải phân tích báo cáo.");
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [from, to, groupBy]);
 
     useEffect(() => { void load(); }, [load]);
 
-    const revenueMonth = parseMoney(items.find((item) => item.id === "revenue-month")?.status ?? "0");
-    const revenueTotal = parseMoney(items.find((item) => item.id === "revenue-total")?.status ?? "0");
-    const pending = parseMoney(items.find((item) => item.id === "due")?.status ?? "0");
-    const memberText = items.find((item) => item.id === "members")?.status ?? "0 hội viên";
-    const checkinText = items.find((item) => item.id === "checkins")?.status ?? "0 lượt";
-    const crmText = items.find((item) => item.id === "leads")?.status ?? "0 follow-up";
+    const csvRows = useMemo(() => {
+        if (!data) return [];
+        return [
+            ["Nhóm", "Chỉ số", "Giá trị"],
+            ["Tổng quan", "Doanh thu đã thanh toán", String(data.overview.paidRevenue)],
+            ["Tổng quan", "Số giao dịch đã thanh toán", String(data.overview.paidTransactions)],
+            ["Tổng quan", "Giá trị giao dịch trung bình", String(data.overview.averagePayment)],
+            ["Tổng quan", "Khoản chờ thanh toán hiện tại", String(data.overview.pendingAmount)],
+            ["Hội viên", "Hội viên mới", String(data.overview.newMembers)],
+            ["Hội viên", "Hội viên hoạt động hiện tại", String(data.overview.activeMembersCurrent)],
+            ["Check-in", "Lượt check-in hợp lệ", String(data.overview.validCheckIns)],
+            ["CRM", "Lead tạo trong kỳ", String(data.crm.leadsCreated)],
+            ["CRM", "Lead chuyển đổi theo trạng thái hiện tại", String(data.crm.convertedLeads)],
+            ["CRM", "Tỷ lệ chuyển đổi phần trăm", String(data.crm.conversionRate)],
+            ["CRM", "Hoạt động CRM tạo trong kỳ", String(data.crm.activitiesCreated)],
+            ["CRM", "Hoạt động CRM đang chờ", String(data.crm.pendingActivities)],
+            ["CRM", "Hoạt động CRM quá hạn hiện tại", String(data.crm.overdueActivitiesCurrent)],
+            ...data.revenue.series.map((item) => ["Doanh thu theo kỳ", item.label, String(item.value)]),
+            ...data.members.series.map((item) => ["Hội viên mới theo kỳ", item.label, String(item.value)]),
+            ...data.attendance.series.map((item) => ["Check-in theo kỳ", item.label, String(item.value)]),
+            ...data.revenue.byMethod.map((item) => ["Doanh thu theo phương thức", item.label, String(item.value)]),
+            ...data.revenue.byPackage.map((item) => ["Doanh thu theo gói", item.label, String(item.value)]),
+            ...data.attendance.byWeekday.map((item) => ["Check-in theo thứ", item.label, String(item.value)]),
+            ...data.attendance.byHour.map((item) => ["Check-in theo giờ", item.label, String(item.value)]),
+            ...data.crm.leadsBySource.map((item) => ["Lead theo nguồn", item.label, String(item.value)]),
+            ...data.crm.activitiesByType.map((item) => ["Hoạt động CRM theo loại", item.label, String(item.value)]),
+        ];
+    }, [data]);
+
+    function exportCsv() {
+        if (!csvRows.length) return;
+        const content = "\uFEFF" + csvRows.map((row) => row.map((value) => {
+            const safe = /^[=+@\-\t\r]/.test(value) ? `'${value}` : value;
+            return `"${safe.replace(/"/g, '""')}"`;
+        }).join(",")).join("\r\n");
+        const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `fuiragym-bao-cao-${from}-${to}.csv`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function preset(days: number) {
+        setFrom(daysAgo(days - 1));
+        setTo(localDate(new Date()));
+        setGroupBy(days <= 31 ? "day" : days <= 120 ? "week" : "month");
+    }
 
     return (
         <>
             <PageTitle
-                title="Báo cáo"
-                description="Tổng hợp doanh thu, hội viên, check-in và hoạt động CRM từ dữ liệu hệ thống."
-                action={<button type="button" className="btn btn-secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={16} className={loading ? "animate-spin" : ""} /> Làm mới</button>}
+                title="Báo cáo & phân tích"
+                description="Phân tích doanh thu, hội viên, hành vi check-in và hiệu quả chăm sóc khách hàng."
+                action={<button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!data || loading}><Download size={16} /> Xuất CSV</button>}
             />
-            <div className="px-5 pb-8 md:px-8">
-                {error && <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+            <div className="space-y-6 px-5 pb-8 md:px-8">
+                <section className="card flex flex-col gap-4 p-4 xl:flex-row xl:items-end xl:justify-between">
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[180px_180px_150px]">
+                        <label className="text-xs font-semibold text-[var(--muted)]">Từ ngày<input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]" /></label>
+                        <label className="text-xs font-semibold text-[var(--muted)]">Đến ngày<input type="date" value={to} min={from} max={localDate(new Date())} onChange={(event) => setTo(event.target.value)} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]" /></label>
+                        <label className="text-xs font-semibold text-[var(--muted)]">Nhóm dữ liệu<select value={groupBy} onChange={(event) => setGroupBy(event.target.value as "day" | "week" | "month")} className="mt-1.5 block h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)]"><option value="day">Theo ngày</option><option value="week">Theo tuần</option><option value="month">Theo tháng</option></select></label>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {[{ label: "7 ngày", days: 7 }, { label: "30 ngày", days: 30 }, { label: "90 ngày", days: 90 }, { label: "1 năm", days: 365 }].map((item) => <button key={item.days} type="button" onClick={() => preset(item.days)} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold transition hover:border-[var(--primary)] hover:text-[var(--primary)]">{item.label}</button>)}
+                        <button type="button" onClick={() => void load()} disabled={loading} className="btn btn-primary"><RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Phân tích</button>
+                    </div>
+                </section>
 
-                <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <Metric title="Doanh thu tháng" value={money(revenueMonth)} icon={CircleDollarSign} />
-                    <Metric title="Tổng doanh thu" value={money(revenueTotal)} icon={BarChart3} />
-                    <Metric title="Còn phải thu" value={money(pending)} icon={Clock3} />
-                    <Metric title="Hội viên" value={memberText} icon={Users} />
-                </div>
+                {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+                {loading && !data && <div className="card p-10 text-center text-sm text-[var(--muted)]">Đang tổng hợp dữ liệu từ các phân hệ…</div>}
+                {data && <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+                        <span><CalendarDays size={14} className="mr-1 inline" /> {data.filters.from} → {data.filters.to} · Múi giờ Việt Nam</span>
+                        <span>{loading ? "Đang cập nhật…" : `Cập nhật ${new Date(data.generatedAt).toLocaleString("vi-VN")}`}</span>
+                    </div>
 
-                <div className="grid gap-6 lg:grid-cols-[1.3fr_.7fr]">
-                    <section className="card p-6">
-                        <div className="flex items-center justify-between gap-3">
-                            <div><h2 className="text-lg font-bold">Tình hình vận hành</h2><p className="mt-1 text-sm text-[var(--muted)]">Số liệu được lấy từ PostgreSQL thông qua API báo cáo.</p></div>
-                            {updatedAt && <span className="text-xs text-[var(--muted)]">Cập nhật {updatedAt.toLocaleTimeString("vi-VN")}</span>}
+                    <section>
+                        <SectionTitle title="Hiệu quả kinh doanh" detail="Doanh thu chỉ tính giao dịch PAID theo thời điểm xác nhận thanh toán." />
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                            <Metric title="Doanh thu đã thu" value={money(data.overview.paidRevenue)} detail={`${count(data.overview.paidTransactions)} giao dịch`} icon={Wallet} />
+                            <Metric title="Giá trị giao dịch TB" value={money(data.overview.averagePayment)} detail="Trên giao dịch đã thanh toán" icon={CreditCard} />
+                            <Metric title="Khoản đang chờ" value={money(data.overview.pendingAmount)} detail={`${count(data.overview.pendingTransactions)} giao dịch hiện tại`} icon={Clock3} />
+                            <Metric title="Hội viên mới" value={count(data.overview.newMembers)} detail={changeLabel(data.overview.comparison.newMembersChange, "so với kỳ trước")} icon={Users} />
+                            <Metric title="Check-in hợp lệ" value={count(data.overview.validCheckIns)} detail={changeLabel(data.overview.comparison.checkInsChange, "so với kỳ trước")} icon={UserRoundCheck} />
                         </div>
-                        <div className="mt-6 space-y-5">
-                            <ProgressRow label="Check-in 7 ngày gần nhất" value={checkinText} percent={Math.min(100, Math.max(8, Number(checkinText.match(/\d+/)?.[0] ?? 0) * 3))} />
-                            <ProgressRow label="CRM cần xử lý" value={crmText} percent={Math.min(100, Math.max(8, Number(crmText.match(/\d+/)?.[0] ?? 0) * 5))} />
-                            <ProgressRow label="Khoản chờ thanh toán" value={money(pending)} percent={revenueTotal > 0 ? Math.min(100, (pending / revenueTotal) * 100) : 0} />
+                    </section>
+
+                    <section className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+                        <TrendChart title="Xu hướng doanh thu" description="Dòng tiền thực thu theo ngày, tuần hoặc tháng" items={data.revenue.series} format="money" />
+                        <div className="card p-5">
+                            <SectionTitle title="So sánh kỳ trước" detail={`${data.overview.previousPeriod.from} → ${data.overview.previousPeriod.to}`} />
+                            <div className="mt-4 space-y-4">
+                                <Comparison label="Doanh thu" current={data.overview.paidRevenue} previous={data.overview.previousPeriod.paidRevenue} format="money" percent={data.overview.comparison.revenueChangePercent} />
+                                <Comparison label="Hội viên mới" current={data.overview.newMembers} previous={data.overview.previousPeriod.newMembers} />
+                                <Comparison label="Lượt check-in" current={data.overview.validCheckIns} previous={data.overview.previousPeriod.validCheckIns} />
+                                <Comparison label="Lead mới" current={data.crm.leadsCreated} previous={data.overview.previousPeriod.leadsCreated} />
+                            </div>
                         </div>
                     </section>
 
-                    <section className="card p-6">
-                        <h2 className="text-lg font-bold">Chỉ số báo cáo</h2>
-                        <div className="mt-5 space-y-3">
-                            {items.map((item) => {
-                                const Icon = iconFor(item.type);
-                                return <div key={item.id} className="flex items-center gap-3 rounded-xl bg-[var(--surface-subtle)] p-3"><div className="grid h-9 w-9 place-items-center rounded-lg bg-white text-[var(--primary)]"><Icon size={17} /></div><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{item.name}</div><div className="text-xs text-[var(--muted)]">{item.period}</div></div><div className="max-w-[45%] text-right text-xs font-semibold">{item.status}</div></div>;
-                            })}
-                            {!loading && items.length === 0 && <div className="py-8 text-center text-sm text-[var(--muted)]">Chưa có dữ liệu báo cáo.</div>}
+                    <section className="grid gap-5 lg:grid-cols-2">
+                        <Breakdown title="Doanh thu theo phương thức" description="Chỉ tính các giao dịch đã thanh toán" items={data.revenue.byMethod} format="money" />
+                        <Breakdown title="Doanh thu theo gói tập" description="Gói được xác định qua liên kết Payment → Membership → Package" items={data.revenue.byPackage} format="money" />
+                    </section>
+
+                    <section>
+                        <SectionTitle title="Phân tích hội viên" detail="Trạng thái gói hiện tại được đối chiếu với cùng điều kiện cấp quyền check-in đang áp dụng." />
+                        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                            <Metric title="Đang hoạt động hiện tại" value={count(data.members.activeCurrent)} detail="Có gói hợp lệ và đủ điều kiện tập" icon={CheckCircle2} />
+                            <Metric title="Sắp hết hạn" value={count(data.members.expiringIn7Days)} detail="Trong 7 ngày tới tính từ hiện tại" icon={Clock3} />
+                            <Metric title="Gói đã hết hạn" value={count(data.members.expiredMemberships)} detail="Hội viên có gói hết hạn" icon={TrendingDown} />
+                            <Metric title="Ngừng hoạt động / khóa" value={count(data.members.inactiveOrBlocked)} detail="Theo trạng thái hồ sơ hội viên" icon={Users} />
+                        </div>
+                        <TrendChart title="Hội viên mới theo thời gian" description="Theo ngày tham gia hồ sơ hội viên" items={data.members.series} />
+                    </section>
+
+                    <section className="grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
+                        <TrendChart title="Lượt check-in theo thời gian" description="Chỉ đếm bản ghi CheckIn có trạng thái VALID" items={data.attendance.series} />
+                        <div className="card p-5">
+                            <SectionTitle title="Khung giờ đông khách" detail="Phân bổ check-in theo giờ Việt Nam trong kỳ." />
+                            <div className="mt-4 space-y-3">{data.attendance.byHour.length ? data.attendance.byHour.map((item) => <HorizontalBar key={item.hour} label={item.label} value={item.value} max={Math.max(...data.attendance.byHour.map((entry) => entry.value), 1)} />) : <Empty />}</div>
                         </div>
                     </section>
-                </div>
+
+                    <section className="grid gap-5 lg:grid-cols-2">
+                        <Breakdown title="Check-in theo thứ" description="Ngày trong tuần có lượt check-in hợp lệ" items={data.attendance.byWeekday} />
+                        <div className="card p-5">
+                            <SectionTitle title="Hiệu quả CRM" detail="Lead tạo trong kỳ, phân loại theo trạng thái hiện tại." />
+                            <div className="mt-4 grid grid-cols-2 gap-3">
+                                <MiniMetric label="Lead mới" value={data.crm.leadsCreated} />
+                                <MiniMetric label="Đã chuyển đổi" value={data.crm.convertedLeads} />
+                                <MiniMetric label="Đang theo đuổi" value={data.crm.openLeads} />
+                                <MiniMetric label="Không phù hợp" value={data.crm.unqualifiedLeads} />
+                            </div>
+                            <div className="mt-5 rounded-xl bg-[var(--surface-subtle)] p-4">
+                                <div className="flex items-center justify-between text-sm"><span className="font-semibold">Tỷ lệ chuyển đổi</span><strong className="text-lg">{data.crm.conversionRate.toFixed(1)}%</strong></div>
+                                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--border)]"><div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${Math.min(100, data.crm.conversionRate)}%` }} /></div>
+                                <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">{data.crm.conversionRateBasis}</p>
+                            </div>
+                            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                                <MiniMetric label="Hoạt động CRM" value={data.crm.activitiesCreated} />
+                                <MiniMetric label="Đã hoàn tất" value={data.crm.completedActivities} />
+                                <MiniMetric label="Quá hạn hiện tại" value={data.crm.overdueActivitiesCurrent} />
+                            </div>
+                        </div>
+                    </section>
+                    <section className="grid gap-5 lg:grid-cols-2">
+                        <Breakdown title="Nguồn Lead" description="Số lượng Lead theo nguồn ghi nhận" items={data.crm.leadsBySource} />
+                        <Breakdown title="Hoạt động CRM theo loại" description="Cơ cấu các hoạt động chăm sóc được tạo trong kỳ" items={data.crm.activitiesByType} />
+                        <div className="card p-5">
+                            <SectionTitle title="Tình trạng chăm sóc" detail="Các hoạt động được tạo trong kỳ, phân loại theo trạng thái hiện tại." />
+                            <div className="mt-4 grid grid-cols-3 gap-3">
+                                <MiniMetric label="Đã hoàn tất" value={data.crm.completedActivities} />
+                                <MiniMetric label="Chưa xử lý" value={data.crm.pendingActivities} />
+                                <MiniMetric label="Quá hạn hiện tại" value={data.crm.overdueActivitiesCurrent} />
+                            </div>
+                        </div>
+                    </section>
+                    <p className="text-[11px] leading-5 text-[var(--muted)]">Quy ước: doanh thu lấy theo paidAt và trạng thái PAID; giao dịch PENDING được tách riêng, CANCELLED không tính doanh thu; check-in chỉ tính VALID. Số hội viên hoạt động dùng cùng điều kiện đủ quyền tập với hệ thống check-in. Dữ liệu lịch sử chuyển đổi Lead chưa có timestamp riêng nên tỷ lệ CRM phản ánh trạng thái hiện tại của Lead được tạo trong kỳ.</p>
+                </>}
             </div>
         </>
     );
 }
 
-function Metric({ title, value, icon: Icon }: { title: string; value: string; icon: typeof BarChart3 }) {
-    return <section className="card p-5"><div className="flex items-start justify-between gap-3"><div><div className="text-xs font-semibold text-[var(--muted)]">{title}</div><div className="mt-2 text-xl font-bold tracking-tight">{value}</div></div><div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--primary-soft)] text-[var(--primary)]"><Icon size={19} /></div></div></section>;
+function changeLabel(value: number, suffix: string) {
+    if (value > 0) return `Tăng ${count(value)} ${suffix}`;
+    if (value < 0) return `Giảm ${count(Math.abs(value))} ${suffix}`;
+    return `Không đổi ${suffix}`;
 }
 
-function ProgressRow({ label, value, percent }: { label: string; value: string; percent: number }) {
-    return <div><div className="mb-2 flex items-center justify-between gap-3 text-sm"><span className="font-medium">{label}</span><span className="font-semibold text-[var(--muted)]">{value}</span></div><div className="h-2 overflow-hidden rounded-full bg-[var(--surface-subtle)]"><div className="h-full rounded-full bg-[var(--primary)] transition-all" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} /></div></div>;
+function SectionTitle({ title, detail }: { title: string; detail?: string }) {
+    return <div className="mb-4"><h2 className="text-base font-bold">{title}</h2>{detail && <p className="mt-1 text-xs leading-5 text-[var(--muted)]">{detail}</p>}</div>;
+}
+
+function Metric({ title, value, detail, icon: Icon }: { title: string; value: string; detail: string; icon: typeof Activity }) {
+    return <article className="card min-w-0 p-4"><div className="flex items-start justify-between gap-2"><span className="text-xs font-semibold text-[var(--muted)]">{title}</span><Icon size={17} className="shrink-0 text-[var(--primary)]" /></div><div className="mt-3 break-words text-xl font-bold tracking-tight">{value}</div><p className="mt-1 text-[11px] leading-4 text-[var(--muted)]">{detail}</p></article>;
+}
+
+function MiniMetric({ label, value }: { label: string; value: number }) {
+    return <div className="rounded-xl border border-[var(--border)] p-3"><div className="text-lg font-bold">{count(value)}</div><div className="mt-1 text-[11px] text-[var(--muted)]">{label}</div></div>;
+}
+
+function TrendChart({ title, description, items, format = "count" }: { title: string; description: string; items: SeriesItem[]; format?: "count" | "money" }) {
+    const max = Math.max(...items.map((item) => item.value), 1);
+    return <section className="card min-w-0 p-5"><SectionTitle title={title} detail={description} />{items.length ? <><div className="flex h-52 items-end gap-1 overflow-x-auto border-b border-[var(--border)] px-1 sm:gap-2">{items.map((item) => <div key={item.key} className="group flex h-full min-w-[12px] flex-1 flex-col justify-end" title={`${item.label}: ${format === "money" ? money(item.value) : count(item.value)}`}><div className="mb-1 text-center text-[9px] text-[var(--muted)] opacity-0 transition group-hover:opacity-100">{format === "money" ? money(item.value) : item.value}</div><div className="w-full rounded-t-md bg-[var(--primary)]/75 transition group-hover:bg-[var(--primary)]" style={{ height: `${item.value > 0 ? Math.max(3, item.value / max * 88) : 1}%` }} /></div>)}</div><div className="mt-2 flex justify-between gap-2 overflow-hidden text-[10px] text-[var(--muted)]"><span>{items[0].label}</span><span>{items[Math.floor((items.length - 1) / 2)]?.label}</span><span>{items[items.length - 1].label}</span></div></> : <Empty />}</section>;
+}
+
+function Breakdown({ title, description, items, format = "count" }: { title: string; description: string; items: BreakdownItem[]; format?: "count" | "money" }) {
+    const max = Math.max(...items.map((item) => item.value), 1);
+    const total = items.reduce((sum, item) => sum + item.value, 0);
+    return <section className="card p-5"><div className="flex items-start justify-between gap-3"><div><SectionTitle title={title} detail={description} /></div><span className="text-xs font-semibold text-[var(--muted)]">{format === "money" ? money(total) : count(total)}</span></div>{items.length ? <div className="space-y-3">{items.slice(0, 8).map((item) => <HorizontalBar key={item.key ?? item.label} label={item.label} value={item.value} max={max} format={format} />)}</div> : <Empty />}</section>;
+}
+
+function HorizontalBar({ label, value, max, format = "count" }: { label: string; value: number; max: number; format?: "count" | "money" }) {
+    return <div><div className="mb-1 flex items-center justify-between gap-3 text-xs"><span className="truncate">{label}</span><strong className="shrink-0">{format === "money" ? money(value) : count(value)}</strong></div><div className="h-2 overflow-hidden rounded-full bg-[var(--surface-subtle)]"><div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${Math.max(0, value / max * 100)}%` }} /></div></div>;
+}
+
+function Comparison({ label, current, previous, format = "count", percent }: { label: string; current: number; previous: number; format?: "count" | "money"; percent?: number | null }) {
+    const diff = percent ?? (current - previous);
+    const positive = diff >= 0;
+    const Icon = positive ? TrendingUp : TrendingDown;
+    const tone = percent === null ? "text-[var(--muted)]" : positive ? "text-emerald-600" : "text-rose-600";
+    return <div className="flex items-center justify-between gap-3"><div><div className="text-sm font-semibold">{label}</div><div className="mt-0.5 text-xs text-[var(--muted)]">Kỳ này {format === "money" ? money(current) : count(current)} · Kỳ trước {format === "money" ? money(previous) : count(previous)}</div></div><div className={`flex shrink-0 items-center gap-1 text-xs font-bold ${tone}`}>{percent === null ? null : <Icon size={14} />}{percent === undefined ? `${diff > 0 ? "+" : ""}${count(diff)}` : percent === null ? "Chưa có dữ liệu" : `${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`}</div></div>;
+}
+
+function Empty() {
+    return <div className="py-8 text-center text-xs text-[var(--muted)]">Không có dữ liệu trong khoảng thời gian này.</div>;
 }

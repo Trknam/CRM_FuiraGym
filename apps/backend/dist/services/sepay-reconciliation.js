@@ -17,6 +17,7 @@ exports.reconcileSePayPayment = reconcileSePayPayment;
 const prisma_1 = require("../db/prisma");
 const env_1 = require("../config/env");
 const node_crypto_1 = require("node:crypto");
+const membership_eligibility_1 = require("./membership-eligibility");
 // SePay API v2 giới hạn tần suất gọi. Dùng bộ điều phối chung cho mọi endpoint
 // trong process, đồng thời mở circuit khi nhận 429 để không tiếp tục dội request.
 const SEPAY_MIN_REQUEST_INTERVAL_MS = 400;
@@ -409,6 +410,28 @@ async function reconcileSePayPaymentInternal(paymentId, branchIds, expectedSnaps
         });
         if (claim.count !== 1)
             throw Object.assign(new Error("Giao dịch vừa được xử lý ở một yêu cầu khác. Hãy tải lại."), { status: 409 });
+        if ((0, membership_eligibility_1.isPendingPurchaseMembership)(current.membership)) {
+            if (!(0, membership_eligibility_1.hasExactMembershipPayment)(Number(current.membership.price), Number(current.amount))) {
+                throw Object.assign(new Error("Số tiền SePay không khớp toàn bộ giá gói tập. Không thể kích hoạt gói."), { status: 409 });
+            }
+            const now = new Date();
+            const activated = await tx.membership.updateMany({
+                where: {
+                    id: current.membership.id,
+                    memberId: current.memberId,
+                    status: "CANCELLED",
+                    note: "PAYMENT_PENDING",
+                },
+                data: {
+                    status: current.membership.endDate < now ? "EXPIRED" : "ACTIVE",
+                    note: "PAYMENT_CONFIRMED:" + current.id,
+                    renewalReminderSentAt: null,
+                },
+            });
+            if (activated.count !== 1) {
+                throw Object.assign(new Error("Gói tập đã thay đổi trước khi xác nhận SePay. Vui lòng kiểm tra lại."), { status: 409 });
+            }
+        }
         if (current.note?.startsWith("RENEWAL:") && current.membership) {
             const now = new Date();
             const baseDate = current.membership.endDate > now ? current.membership.endDate : now;

@@ -4,27 +4,18 @@ title Sequence - Quản lý danh mục gói tập
 autonumber
 skinparam defaultFontName Arial
 skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 25
-skinparam sequenceActorFontSize 22
-skinparam sequenceParticipantFontSize 23
-skinparam sequenceMessageFontSize 21
-skinparam sequenceGroupFontSize 20
-skinparam sequenceNoteFontSize 19
-skinparam sequenceReferenceFontSize 19
-<style>
-participant {
-  Padding 6
-}
-</style>
-skinparam BoxPadding 6
-skinparam Padding 4
-skinparam sequenceArrowThickness 3
-skinparam ArrowThickness 3
+skinparam sequenceTitleFontSize 22
+skinparam sequenceActorFontSize 20
+skinparam sequenceParticipantFontSize 20
+skinparam sequenceMessageFontSize 19
+skinparam sequenceGroupFontSize 19
+skinparam sequenceNoteFontSize 18
+skinparam sequenceReferenceFontSize 18
+skinparam sequenceArrowThickness 2
 skinparam ParticipantBorderThickness 2
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
-skinparam maxMessageSize 110
 
 actor "Admin / Staff" as Staff
 boundary "Giao diện quản lý gói tập" as UI

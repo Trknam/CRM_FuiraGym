@@ -9,6 +9,7 @@ const keys_1 = require("../cache/keys");
 const activity_1 = require("../services/activity");
 const renewal_payment_1 = require("../services/renewal-payment");
 const upgrade_payment_1 = require("../services/upgrade-payment");
+const membership_eligibility_1 = require("../services/membership-eligibility");
 const sepay_reconciliation_1 = require("../services/sepay-reconciliation");
 const methodMap = {
     "Tiền mặt": "CASH",
@@ -64,11 +65,15 @@ exports.paymentsRoutes.get("/memberships", async (req, res) => {
         const rows = await prisma_1.prisma.membership.findMany({
             where: {
                 member: { branchId: { in: ids } },
-                status: { in: ["ACTIVE", "EXPIRED"] },
+                OR: [
+                    { status: { in: ["ACTIVE", "EXPIRED"] } },
+                    { status: "CANCELLED", note: "PAYMENT_PENDING" },
+                ],
             },
             include: {
                 member: { select: { fullName: true } },
                 package: { select: { name: true } },
+                payments: { select: { amount: true, status: true } },
             },
             orderBy: [{ createdAt: "desc" }, { endDate: "desc" }],
         });
@@ -77,9 +82,16 @@ exports.paymentsRoutes.get("/memberships", async (req, res) => {
                 id: item.id,
                 memberName: item.member.fullName,
                 packageName: item.package.name,
+                price: Number(item.price),
                 startDate: item.startDate.toISOString().slice(0, 10),
                 endDate: item.endDate.toISOString().slice(0, 10),
-                status: item.status,
+                status: {
+                    PAYMENT_PENDING: "Chờ thanh toán",
+                    MANUAL_ACTIVATION_REQUIRED: "Chờ kích hoạt",
+                    ACTIVE: "Đang hoạt động",
+                    EXPIRED: "Hết hạn",
+                    CANCELLED: "Đã hủy",
+                }[(0, membership_eligibility_1.getMembershipOperationalStatus)(item)] ?? item.status,
             })),
         });
     }
@@ -161,31 +173,53 @@ exports.paymentsRoutes.post("/", async (req, res) => {
         const membership = membershipId
             ? await prisma_1.prisma.membership.findFirst({
                 where: { id: membershipId, memberId, member: { branchId: { in: ids } } },
-                select: { id: true, status: true },
+                select: { id: true, status: true, price: true, note: true },
             })
             : null;
+        const pendingPurchase = (0, membership_eligibility_1.isPendingPurchaseMembership)(membership);
         if (!member ||
             !membershipId ||
             !membership ||
-            !["ACTIVE", "EXPIRED"].includes(membership.status) ||
+            (!pendingPurchase && !["ACTIVE", "EXPIRED"].includes(membership.status)) ||
             !Number.isFinite(amount) ||
             amount <= 0)
             return res
                 .status(400)
                 .json({ message: "Vui lòng chọn đúng hội viên, gói tập đang có hiệu lực hoặc đã hết hạn và số tiền hợp lệ." });
-        const row = await prisma_1.prisma.payment.create({
-            data: {
-                branchId: member.branchId,
-                memberId,
-                membershipId: membershipId || null,
-                amount,
-                method,
-                status,
-                paidAt,
-                note: method === "BANK_TRANSFER" ? "SEPAY_CODE:" + (0, sepay_reconciliation_1.createSePayPaymentCode)() + "|SEPAY_PREFIX:SEVQR" : null,
-            },
-            include: { member: true, membership: { include: { package: true } } },
-        });
+        if (pendingPurchase) {
+            if (!(0, membership_eligibility_1.hasExactMembershipPayment)(Number(membership.price), amount)) {
+                return res.status(400).json({ message: "Gói mới phải được thanh toán đủ đúng giá trị trước khi kích hoạt. Không hỗ trợ thanh toán một phần." });
+            }
+        }
+        const row = await prisma_1.prisma.$transaction(async (tx) => {
+            if (pendingPurchase) {
+                const latestMembership = await tx.membership.findFirst({
+                    where: { id: membershipId, memberId, status: "CANCELLED", note: "PAYMENT_PENDING" },
+                    select: { id: true },
+                });
+                if (!latestMembership)
+                    throw new Error("MEMBERSHIP_PAYMENT_STATE_CHANGED");
+                const existingPayment = await tx.payment.findFirst({
+                    where: { membershipId, status: { in: ["PENDING", "PAID"] } },
+                    select: { id: true, status: true },
+                });
+                if (existingPayment)
+                    throw new Error(existingPayment.status === "PAID" ? "MEMBERSHIP_ALREADY_PAID" : "MEMBERSHIP_PAYMENT_EXISTS");
+            }
+            return tx.payment.create({
+                data: {
+                    branchId: member.branchId,
+                    memberId,
+                    membershipId: membershipId || null,
+                    amount,
+                    method,
+                    status,
+                    paidAt,
+                    note: method === "BANK_TRANSFER" ? "SEPAY_CODE:" + (0, sepay_reconciliation_1.createSePayPaymentCode)() + "|SEPAY_PREFIX:SEVQR" : null,
+                },
+                include: { member: true, membership: { include: { package: true } } },
+            });
+        }, { isolationLevel: "Serializable" });
         await safeInvalidatePayments();
         await safeRecordPaymentActivity({ req, action: "đã tạo giao dịch thanh toán", entity: "payment", entityId: row.id, targetName: row.member.fullName, branchId: row.branchId, details: "Số tiền: " + Number(row.amount).toLocaleString("vi-VN") + " VNĐ; trạng thái: " + statuses[row.status] });
         return res.status(201).json({ data: out(row) });
@@ -194,6 +228,14 @@ exports.paymentsRoutes.post("/", async (req, res) => {
         const s = error?.status;
         if (s)
             return res.status(s).json({ message: error.message });
+        if (error?.code === "P2034")
+            return res.status(409).json({ message: "Gói tập vừa được tạo giao dịch ở thao tác khác. Vui lòng tải lại." });
+        if (error instanceof Error && error.message === "MEMBERSHIP_PAYMENT_STATE_CHANGED")
+            return res.status(409).json({ message: "Gói tập vừa thay đổi trạng thái. Vui lòng tải lại." });
+        if (error instanceof Error && error.message === "MEMBERSHIP_ALREADY_PAID")
+            return res.status(409).json({ message: "Gói này đã có giao dịch thanh toán thành công." });
+        if (error instanceof Error && error.message === "MEMBERSHIP_PAYMENT_EXISTS")
+            return res.status(409).json({ message: "Gói này đã có giao dịch đang chờ thanh toán." });
         return res.status(500).json({ message: "Không thể tạo giao dịch." });
     }
 });
@@ -240,7 +282,7 @@ exports.paymentsRoutes.post("/:id/confirm", async (req, res) => {
         const ids = await (0, authorization_1.getAccessibleBranchIds)(req);
         const existing = await prisma_1.prisma.payment.findFirst({
             where: { id: String(req.params.id), branchId: { in: ids } },
-            include: { member: true },
+            include: { member: true, membership: true },
         });
         if (!existing)
             return res.status(404).json({ message: "Không tìm thấy giao dịch." });
@@ -274,6 +316,10 @@ exports.paymentsRoutes.post("/:id/confirm", async (req, res) => {
         }
         if (existing.status === "CANCELLED")
             return res.status(400).json({ message: "Không thể xác nhận giao dịch đã hủy." });
+        const activatesPendingMembership = (0, membership_eligibility_1.isPendingPurchaseMembership)(existing.membership);
+        if (activatesPendingMembership && !(0, membership_eligibility_1.hasExactMembershipPayment)(Number(existing.membership.price), Number(existing.amount))) {
+            return res.status(409).json({ message: "Số tiền giao dịch không khớp toàn bộ giá gói tập. Không thể kích hoạt gói." });
+        }
         if (existing.note?.startsWith("UPGRADE_PENDING:")) {
             const result = await (0, upgrade_payment_1.confirmUpgradePayment)(existing.id, ids);
             await safeInvalidatePayments();
@@ -319,6 +365,24 @@ exports.paymentsRoutes.post("/:id/confirm", async (req, res) => {
             });
             if (claimed.count !== 1)
                 return null;
+            if (activatesPendingMembership && existing.membership) {
+                const now = new Date();
+                const activated = await tx.membership.updateMany({
+                    where: {
+                        id: existing.membership.id,
+                        memberId: existing.memberId,
+                        status: "CANCELLED",
+                        note: "PAYMENT_PENDING",
+                    },
+                    data: {
+                        status: existing.membership.endDate < now ? "EXPIRED" : "ACTIVE",
+                        note: "PAYMENT_CONFIRMED:" + existing.id,
+                        renewalReminderSentAt: null,
+                    },
+                });
+                if (activated.count !== 1)
+                    throw new Error("Membership đã thay đổi trước khi kích hoạt. Vui lòng tải lại.");
+            }
             return tx.payment.findUniqueOrThrow({
                 where: { id: existing.id },
                 include: { member: true, membership: { include: { package: true } } },
@@ -348,6 +412,7 @@ exports.paymentsRoutes.patch("/", async (req, res) => {
         const b = req.body ?? {}, ids = await (0, authorization_1.getAccessibleBranchIds)(req);
         const existing = await prisma_1.prisma.payment.findFirst({
             where: { id: String(b.id), ...(ids === null ? {} : { branchId: { in: ids } }) },
+            include: { membership: true },
         });
         if (!existing)
             return res.status(404).json({ message: "Không tìm thấy giao dịch." });
@@ -364,6 +429,9 @@ exports.paymentsRoutes.patch("/", async (req, res) => {
         }
         if (requestedStatus === "PAID") {
             return res.status(400).json({ message: "Dùng thao tác Xác nhận thanh toán sau khi đã kiểm tra tiền về." });
+        }
+        if ((0, membership_eligibility_1.isPendingPurchaseMembership)(existing.membership) && !(0, membership_eligibility_1.hasExactMembershipPayment)(Number(existing.membership.price), nextAmount)) {
+            return res.status(400).json({ message: "Không thể thay đổi số tiền của hóa đơn đăng ký gói. Số tiền phải bằng toàn bộ giá gói tập." });
         }
         if (existing.note?.startsWith("UPGRADE_PENDING:")) {
             if (requestedStatus !== "CANCELLED") {
