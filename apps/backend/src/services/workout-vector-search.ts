@@ -15,8 +15,8 @@ type VectorHit = { id: string; similarity: number };
 const EMBEDDING_HOST = (process.env.WORKOUT_EMBEDDING_HOST ?? "http://host.docker.internal:11434").replace(/\/$/, "");
 const EMBEDDING_MODEL = process.env.WORKOUT_EMBEDDING_MODEL ?? "embeddinggemma:300m-qat-q4_0";
 const EMBEDDING_DIMENSIONS = 768;
-const configuredTimeout = Number(process.env.WORKOUT_EMBEDDING_TIMEOUT_MS ?? 15000);
-const EMBEDDING_TIMEOUT_MS = Number.isFinite(configuredTimeout) ? Math.max(1000, configuredTimeout) : 15000;
+const configuredTimeout = Number(process.env.WORKOUT_EMBEDDING_TIMEOUT_MS ?? 1500);
+const EMBEDDING_TIMEOUT_MS = Number.isFinite(configuredTimeout) ? Math.max(1000, configuredTimeout) : 1500;
 
 let vectorStoreReady: Promise<void> | undefined;
 
@@ -129,9 +129,11 @@ export async function rankExercisesByVector(
   limit = 32,
 ): Promise<VectorHit[]> {
   if (!exercises.length || !query.trim()) return [];
+  // Kiểm tra embedding service trước khi tạo extension/bảng/index trong PostgreSQL.
+  // Khi Ollama đang tắt, request sẽ rơi về Rule Engine nhanh mà không chạy DDL vô ích.
+  const [queryEmbedding] = await embed(query);
   await ensureVectorStore();
   await upsertEmbeddings(exercises);
-  const [queryEmbedding] = await embed(query);
   const vector = vectorLiteral(queryEmbedding ?? []);
   const ids = exercises.map((exercise) => exercise.id);
 

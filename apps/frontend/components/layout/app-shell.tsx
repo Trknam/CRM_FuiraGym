@@ -12,12 +12,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (user.role === "MEMBER" && pathname !== "/member") {
+    if (user.role === "MEMBER" && pathname !== "/member" && !pathname.startsWith("/member/")) {
       router.replace("/member");
       return;
     }
 
-    if (user.role !== "MEMBER" && pathname === "/member") {
+    if (user.role !== "MEMBER" && (pathname === "/member" || pathname.startsWith("/member/"))) {
       router.replace("/");
       return;
     }
@@ -28,8 +28,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname, router, user.role]);
 
   const blocked =
-    (user.role === "MEMBER" && pathname !== "/member") ||
-    (user.role !== "MEMBER" && pathname === "/member") ||
+    (user.role === "MEMBER" && pathname !== "/member" && !pathname.startsWith("/member/")) ||
+    (user.role !== "MEMBER" && (pathname === "/member" || pathname.startsWith("/member/"))) ||
     (user.role !== "SUPER_ADMIN" && (pathname === "/reports" || pathname.startsWith("/settings")));
 
   if (blocked) {
@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <div className="min-h-screen md:ml-[250px]">
         <Header />
-        <main>{children}</main>
+        <main className={user.role === "MEMBER" ? "pb-24 md:pb-0" : ""}>{children}</main>
       </div>
     </div>
   );

@@ -72,10 +72,13 @@ export function WorkoutInputForm({ onGenerated, onError }: Props) {
     async function generate() {
         setLoading(true);
         onError("");
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 40000);
         try {
             const response = await fetch("/api/workouts", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
                 body: JSON.stringify({
                     ...form,
                     limitations,
@@ -87,8 +90,11 @@ export function WorkoutInputForm({ onGenerated, onError }: Props) {
             if (!response.ok) throw new Error(result.message || "Không thể tạo workout.");
             onGenerated(result.data);
         } catch (error) {
-            onError(error instanceof Error ? error.message : "Không thể tạo workout.");
+            onError(error instanceof Error && error.name === "AbortError"
+                ? "Yêu cầu tạo giáo án đã hết thời gian chờ. Kiểm tra kết nối và thử lại."
+                : error instanceof Error ? error.message : "Không thể tạo workout.");
         } finally {
+            clearTimeout(timeout);
             setLoading(false);
         }
     }
@@ -266,7 +272,7 @@ export function WorkoutInputForm({ onGenerated, onError }: Props) {
                     {loading ? (
                         <>
                             <Loader2 size={17} className="animate-spin" />
-                            AI đang tìm bài phù hợp và tạo lịch...
+                            AI đang phân tích bài tập và tạo lịch. Vui lòng chờ...
                         </>
                     ) : (
                         <>
@@ -275,6 +281,7 @@ export function WorkoutInputForm({ onGenerated, onError }: Props) {
                         </>
                     )}
                 </button>
+                {loading && <p className="text-center text-xs text-[#667085]">Nếu AI quá tải, hệ thống sẽ tự thử lại một lần và thông báo rõ nếu không thể hoàn tất.</p>}
             </div>
         </section>
     );

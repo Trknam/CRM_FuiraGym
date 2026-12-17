@@ -1,38 +1,37 @@
 @startuml
 !theme plain
-title Biểu đồ hoạt động Hybrid - Check-in hội viên
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam defaultFontSize 18
+skinparam activityFontSize 18
+skinparam activityDiamondFontSize 17
+skinparam swimlaneTitleFontSize 19
+skinparam titleFontSize 22
+skinparam padding 12
+skinparam ArrowThickness 1.5
+skinparam shadowing false
+title Biểu đồ hoạt động - Check-in hội viên
 
 |Staff|
 start
-:Tiếp nhận yêu cầu check-in;
-:Tra cứu hội viên;
+:Chọn hội viên hoặc quét mã QR;
 
 |Hệ thống|
-:Kiểm tra thông tin hội viên;
-:Kiểm tra trạng thái gói tập;
-
-if (Gói tập còn hiệu lực?) then (Có)
-    :Cho phép check-in;
-
+:Tìm hồ sơ hội viên;
+if (Hội viên hợp lệ?) then (Có)
+  :Kiểm tra gói tập còn hạn;
+  if (Gói tập còn hiệu lực?) then (Có)
+    :Ghi nhận lượt check-in;
+    :Lưu thời gian check-in;
     |Staff|
-    :Xác nhận check-in;
-
-    |Hệ thống|
-    :Ghi nhận thời gian check-in;
-    :Lưu lịch sử check-in;
-    :Ghi nhận nhật ký hoạt động;
-
-    |Hội viên|
-    :Xem lịch sử check-in;
-
-    stop
+    :Thông báo check-in thành công;
+  else (Không)
+    |Staff|
+    :Thông báo gói tập hết hạn;
+  endif
 else (Không)
-    :Từ chối check-in;
-    :Thông báo gói tập không còn hiệu lực;
-
-    |Staff|
-    :Thông báo cho hội viên;
-
-    stop
+  |Staff|
+  :Thông báo không tìm thấy hội viên hợp lệ;
 endif
+stop
 @enduml

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, Dumbbell, Printer, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Dumbbell, Printer, ShieldCheck } from "lucide-react";
 import type { WorkoutPlan } from "./workout-types";
 import { ExerciseDetailDialog, type ExerciseDetail } from "@/components/modules/exercise-detail-dialog";
 
@@ -16,6 +16,7 @@ export function WorkoutPreview({
 }) {
     const { plan } = result;
     const [selectedExercise, setSelectedExercise] = useState<ExerciseDetail | null>(null);
+    const [expanded, setExpanded] = useState(false);
     return (
         <div>
             <div className="mb-5 flex items-start justify-between gap-4">
@@ -26,7 +27,16 @@ export function WorkoutPreview({
                         phút/buổi
                     </p>
                 </div>
-                <div className="flex items-center gap-2 print:hidden">
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    <button
+                        type="button"
+                        onClick={() => setExpanded((value) => !value)}
+                        aria-expanded={expanded}
+                        className="inline-flex items-center gap-2 rounded-lg border border-[#e8ebf2] px-3 py-2 text-xs font-semibold text-[#344054] hover:bg-[#f8fafc]"
+                    >
+                        {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        {expanded ? "Thu gọn giáo án" : "Xem chi tiết giáo án"}
+                    </button>
                     <button
                         type="button"
                         onClick={() => window.print()}
@@ -58,7 +68,7 @@ export function WorkoutPreview({
                 <p className="text-sm font-semibold">{result.summary}</p>
                 <p className="mt-2 text-sm leading-6 text-[#667085]">{result.rationale}</p>
             </div>
-            <div className="max-h-[560px] overflow-y-auto pr-2 [scrollbar-width:thin] print:max-h-none print:overflow-visible print:pr-0">
+            <div className={expanded ? "max-h-[560px] overflow-y-auto pr-2 [scrollbar-width:thin] print:max-h-none print:overflow-visible print:pr-0" : "hidden print:block"}>
                 <div className="grid gap-3">
                 {plan.days.map((day) => (
                     <div key={day.id} className="rounded-xl border border-[#e8ebf2] p-4">

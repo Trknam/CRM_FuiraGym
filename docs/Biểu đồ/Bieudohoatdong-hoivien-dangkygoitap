@@ -1,61 +1,45 @@
 @startuml
 !theme plain
-title Biểu đồ hoạt động Hybrid - Quản lý hội viên và đăng ký gói tập
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam defaultFontSize 18
+skinparam activityFontSize 18
+skinparam activityDiamondFontSize 17
+skinparam swimlaneTitleFontSize 19
+skinparam titleFontSize 22
+skinparam padding 12
+skinparam ArrowThickness 1.5
+skinparam shadowing false
+title Biểu đồ hoạt động - Hội viên đăng ký gói tập
 
 |Staff|
 start
-:Tiếp nhận khách hàng;
 :Nhập thông tin hội viên;
 
 |Hệ thống|
-:Kiểm tra thông tin;
-
+:Kiểm tra thông tin hội viên;
 if (Thông tin hợp lệ?) then (Có)
-    :Lưu thông tin hội viên;
-    :Tạo hồ sơ hội viên;
-else (Không)
-    :Thông báo thông tin không hợp lệ;
-
-    |Staff|
-    :Cập nhật lại thông tin;
-
-    |Hệ thống|
-    :Kiểm tra lại thông tin;
-endif
-
-|Staff|
-:Chọn gói tập;
-:Yêu cầu đăng ký gói;
-
-|Hệ thống|
-:Kiểm tra thông tin gói;
-:Tạo giao dịch;
-
-|Staff|
-:Chọn phương thức thanh toán;
-
-|Hệ thống|
-:Thực hiện xử lý thanh toán;
-
-if (Thanh toán thành công?) then (Có)
-    :Cập nhật trạng thái giao dịch;
+  :Tạo hồ sơ hội viên;
+  |Staff|
+  :Chọn gói tập;
+  :Chọn phương thức thanh toán;
+  :Xác nhận thông tin đăng ký;
+  |Hệ thống|
+  :Tạo giao dịch thanh toán;
+  :Kiểm tra kết quả thanh toán;
+  if (Thanh toán thành công?) then (Có)
     :Kích hoạt gói tập;
-    :Cập nhật thời hạn gói;
-    :Ghi nhận nhật ký hoạt động;
-
+    :Lưu thông tin đăng ký;
     |Staff|
-    :Hoàn tất đăng ký;
-
-    |Hệ thống|
-    :Gửi thông báo;
-
+    :Thông báo đăng ký thành công;
+  else (Không)
+    :Giữ giao dịch chờ xử lý;
+    |Staff|
+    :Thông báo chưa hoàn tất thanh toán;
+  endif
 else (Không)
-    :Cập nhật giao dịch chưa hoàn tất;
-    :Thông báo thanh toán chưa hoàn tất;
-
-    |Staff|
-    :Xử lý lại giao dịch;
+  |Staff|
+  :Kiểm tra và nhập lại thông tin;
 endif
-
 stop
 @enduml

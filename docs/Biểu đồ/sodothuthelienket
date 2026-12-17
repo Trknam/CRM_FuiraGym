@@ -1,55 +1,142 @@
+
 @startuml
 !theme plain
-left to right direction
 
+title ERD - Fuiragym
+
+' Bố cục một cột, từ trên xuống dưới
+top to bottom direction
+hide circle
 skinparam linetype ortho
-skinparam shadowing false
+
+' Trình bày tối giản, ưu tiên chữ rõ và quan hệ dễ đọc
+skinparam nodesep 7
+skinparam ranksep 16
+skinparam padding 4
+skinparam dpi 150
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam titleFontSize 14
+skinparam titleFontStyle bold
 
 skinparam entity {
-    BackgroundColor White
-    BorderColor Black
-    FontColor Black
+  BackgroundColor White
+  BorderColor Black
+  BorderThickness 1
+  FontColor Black
+  FontSize 11
+  FontStyle bold
 }
 
-entity "USER" as USER
-entity "SESSION" as SESSION
-entity "TRAINER_PROFILE" as TRAINER_PROFILE
+skinparam ArrowColor Black
+skinparam ArrowThickness 1
+skinparam LineThickness 1
+skinparam shadowing false
 
-entity "LEAD" as LEAD
-entity "MEMBER" as MEMBER
-entity "CRM_ACTIVITY" as CRM_ACTIVITY
+entity Branch
+entity User
+entity UserBranch
+entity Member
+entity GymPackage
+entity Membership
+entity Payment
+entity CheckIn
+entity Lead
+entity CrmActivity
+entity Trainer
+entity GymSetting
+entity Exercise
+entity ExerciseMedia
+entity WorkoutPlan
+entity WorkoutDay
+entity WorkoutExercise
+entity Notification
+entity AuditLog
+entity ExerciseEmbedding
+entity ExerciseEmbeddingVector
 
-entity "GYM_PACKAGE" as GYM_PACKAGE
-entity "MEMBERSHIP" as MEMBERSHIP
-entity "PAYMENT" as PAYMENT
-entity "CHECK_IN" as CHECK_IN
+' Ép toàn bộ thực thể đi theo một trục dọc duy nhất.
+' Các liên kết ẩn chỉ điều khiển bố cục, không tạo quan hệ dữ liệu.
+Branch -[hidden]down-> UserBranch
+UserBranch -[hidden]down-> User
+User -[hidden]down-> Member
+Member -[hidden]down-> GymPackage
+GymPackage -[hidden]down-> Membership
+Membership -[hidden]down-> Payment
+Payment -[hidden]down-> CheckIn
+CheckIn -[hidden]down-> Lead
+Lead -[hidden]down-> CrmActivity
+CrmActivity -[hidden]down-> Trainer
+Trainer -[hidden]down-> GymSetting
+GymSetting -[hidden]down-> Exercise
+Exercise -[hidden]down-> ExerciseMedia
+ExerciseMedia -[hidden]down-> WorkoutPlan
+WorkoutPlan -[hidden]down-> WorkoutDay
+WorkoutDay -[hidden]down-> WorkoutExercise
+WorkoutExercise -[hidden]down-> Notification
+Notification -[hidden]down-> AuditLog
+AuditLog -[hidden]down-> ExerciseEmbedding
+ExerciseEmbedding -[hidden]down-> ExerciseEmbeddingVector
 
-entity "EXERCISE" as EXERCISE
-entity "WORKOUT_PLAN" as WORKOUT_PLAN
-entity "WORKOUT_DAY" as WORKOUT_DAY
-entity "WORKOUT_EXERCISE" as WORKOUT_EXERCISE
+Branch ||--o{ UserBranch
+User ||--o{ UserBranch
 
-entity "GYM_SETTING" as GYM_SETTING
+Branch ||--o{ Member
+Branch ||--o{ GymPackage
+Branch ||--o{ Lead
+Branch ||--o{ Trainer
+Branch ||--o{ CrmActivity
+Branch ||--o{ GymSetting
 
+Member ||--o{ Membership
+GymPackage ||--o{ Membership
 
-USER ||--o{ SESSION
-USER ||--o| TRAINER_PROFILE
+Member ||--o{ Payment
+Membership ||--o{ Payment
 
-LEAD ||--o{ CRM_ACTIVITY
-MEMBER ||--o{ CRM_ACTIVITY
-USER ||--o{ CRM_ACTIVITY
+Member ||--o{ CheckIn
 
-MEMBER ||--o{ MEMBERSHIP
-GYM_PACKAGE ||--o{ MEMBERSHIP
+Lead ||--o{ CrmActivity
+Member ||--o{ CrmActivity
 
-MEMBER ||--o{ PAYMENT
-MEMBERSHIP ||--o{ PAYMENT
+Exercise ||--o{ ExerciseMedia
+User ||--o{ ExerciseMedia
 
-MEMBER ||--o{ CHECK_IN
+Member ||--o{ WorkoutPlan
+WorkoutPlan ||--o{ WorkoutDay
+WorkoutDay ||--o{ WorkoutExercise
+Exercise ||--o{ WorkoutExercise
 
-MEMBER ||--o{ WORKOUT_PLAN
-WORKOUT_PLAN ||--o{ WORKOUT_DAY
-WORKOUT_DAY ||--o{ WORKOUT_EXERCISE
-EXERCISE ||--o{ WORKOUT_EXERCISE
+User ||--o{ Notification
+User ||--o{ AuditLog
 
+Exercise ||--o| ExerciseEmbedding
+Exercise ..> ExerciseEmbeddingVector : liên kết logic\n(runtime vector search)
+
+User }o--o| Member : memberId\n(unique, optional)
+User ||..o{ Lead : createdById
+User ||..o{ Lead : updatedById
+User ||..o{ CrmActivity : createdById
+User ||..o{ WorkoutPlan : createdById
+User ||..o{ AuditLog : actorUserId
+
+note right of Payment
+  membershipId có thể NULL
+end note
+
+note right of CrmActivity
+  memberId và leadId
+  có thể NULL
+end note
+
+note right of AuditLog
+  branchId có thể NULL
+end note
+
+note bottom of ExerciseEmbeddingVector
+  Bảng vector runtime được sử dụng
+  trong tìm kiếm tương đồng.
+  Không mặc định coi đây là quan hệ
+  khóa ngoại Prisma.
+end note
 @enduml

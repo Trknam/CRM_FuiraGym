@@ -1,43 +1,36 @@
 @startuml
 !theme plain
-title Biểu đồ hoạt động Hybrid - Thanh toán
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam defaultFontSize 18
+skinparam activityFontSize 18
+skinparam activityDiamondFontSize 17
+skinparam swimlaneTitleFontSize 19
+skinparam titleFontSize 22
+skinparam padding 12
+skinparam ArrowThickness 1.5
+skinparam shadowing false
+title Biểu đồ hoạt động - Thanh toán
 
 |Staff|
 start
-:Chọn giao dịch;
-:Kiểm tra thông tin giao dịch;
-
-|Hệ thống|
-:Hiển thị thông tin thanh toán;
-
-|Staff|
+:Chọn giao dịch cần thanh toán;
+:Kiểm tra số tiền và thông tin hội viên;
 :Chọn phương thức thanh toán;
-
-if (Tiền mặt?) then (Có)
-    :Nhận tiền;
-    :Xác nhận thanh toán;
-
-elseif (Chuyển khoản?) then (Có)
-    :Hiển thị thông tin chuyển khoản;
-    :Kiểm tra giao dịch;
-    :Xác nhận thanh toán;
-
-else (Thẻ)
-    :Nhập thông tin thanh toán;
-    :Xác nhận thanh toán;
-endif
+:Xác nhận thanh toán;
 
 |Hệ thống|
-:Cập nhật trạng thái giao dịch;
-
+:Kiểm tra kết quả thanh toán;
 if (Thanh toán thành công?) then (Có)
-    :Lưu giao dịch;
-    :Ghi nhận nhật ký hoạt động;
-    :Thông báo thanh toán thành công;
+  :Cập nhật giao dịch đã thanh toán;
+  :Kích hoạt hoặc gia hạn gói tập;
+  :Lưu lịch sử thanh toán;
+  |Staff|
+  :Thông báo thanh toán thành công;
 else (Không)
-    :Cập nhật giao dịch chưa hoàn tất;
-    :Thông báo thanh toán thất bại;
+  :Giữ giao dịch chưa hoàn tất;
+  |Staff|
+  :Thông báo và hướng dẫn thanh toán lại;
 endif
-
 stop
 @enduml

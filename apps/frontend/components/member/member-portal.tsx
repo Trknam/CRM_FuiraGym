@@ -77,7 +77,9 @@ function normalizeExerciseSearch(value: unknown) {
         .replace(/đ/g, "d");
 }
 
-export function MemberPortal() {
+export type MemberPortalSection = "overview" | "membership" | "profile" | "trainer" | "notifications" | "check-ins" | "payments" | "ai-workout" | "schedule" | "exercises";
+
+export function MemberPortal({ section = "overview" }: { section?: MemberPortalSection }) {
     const [data, setData] = useState<PortalData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -89,14 +91,18 @@ export function MemberPortal() {
     const [generatingWorkout, setGeneratingWorkout] = useState(false);
     const [workoutForm, setWorkoutForm] = useState(initialWorkoutForm);
     const [exerciseSearch, setExerciseSearch] = useState("");
+    const [exerciseMuscleFilter, setExerciseMuscleFilter] = useState("all");
+    const [exerciseLevelFilter, setExerciseLevelFilter] = useState("all");
+    const [exerciseEquipmentFilter, setExerciseEquipmentFilter] = useState("all");
     const [selectedExercise, setSelectedExercise] = useState<ExerciseDetail | null>(null);
     const [memberQrImage, setMemberQrImage] = useState("");
+    const [expandedWorkoutPlans, setExpandedWorkoutPlans] = useState<string[]>([]);
 
     async function load() {
         setLoading(true);
         setError("");
         try {
-            const response = await fetch("/api/member-portal", {
+            const response = await fetch(`/api/member-portal?section=${encodeURIComponent(section)}`, {
                 credentials: "include",
                 cache: "no-store",
             });
@@ -112,10 +118,10 @@ export function MemberPortal() {
 
     useEffect(() => {
         void load();
-    }, []);
+    }, [section]);
 
     useEffect(() => {
-        if (!data?.member.qrCode) {
+        if (section !== "overview" || !data?.member.qrCode) {
             setMemberQrImage("");
             return;
         }
@@ -124,23 +130,47 @@ export function MemberPortal() {
             .then((url) => { if (!cancelled) setMemberQrImage(url); })
             .catch(() => { if (!cancelled) setMemberQrImage(""); });
         return () => { cancelled = true; };
-    }, [data?.member.qrCode]);
+    }, [data?.member.qrCode, section]);
 
     const daysLeft = useMemo(() => {
         if (!data?.membership?.endDate) return null;
         return Math.ceil((new Date(data.membership.endDate).getTime() - Date.now()) / 86400000);
     }, [data?.membership?.endDate]);
 
+    const exerciseFilterOptions = useMemo(() => {
+        const exercises = data?.exercises ?? [];
+        const uniqueValues = (pick: (item: any) => unknown) => Array.from(new Set(
+            exercises.map((item) => String(pick(item) ?? "").trim()).filter(Boolean),
+        )).sort((a, b) => a.localeCompare(b, "vi"));
+        return {
+            muscles: uniqueValues((item) => item.muscle),
+            levels: uniqueValues((item) => item.level),
+            equipment: uniqueValues((item) => item.equipment || "Không yêu cầu thiết bị"),
+        };
+    }, [data?.exercises]);
+
     const filteredExercises = useMemo(() => {
         const query = normalizeExerciseSearch(exerciseSearch.trim());
         const exercises = data?.exercises ?? [];
-        if (!query) return exercises;
         return exercises.filter((item) =>
-            [item.name, item.muscle, item.level, item.equipment].some((value) =>
+            (!query || [item.name, item.muscle, item.level, item.equipment].some((value) =>
                 normalizeExerciseSearch(value).includes(query),
-            ),
+            ))
+            && (exerciseMuscleFilter === "all" || item.muscle === exerciseMuscleFilter)
+            && (exerciseLevelFilter === "all" || item.level === exerciseLevelFilter)
+            && (exerciseEquipmentFilter === "all" || (item.equipment || "Không yêu cầu thiết bị") === exerciseEquipmentFilter),
         );
-    }, [data?.exercises, exerciseSearch]);
+    }, [data?.exercises, exerciseSearch, exerciseMuscleFilter, exerciseLevelFilter, exerciseEquipmentFilter]);
+
+    const hasExerciseFilters = exerciseSearch.trim() !== "" || exerciseMuscleFilter !== "all"
+        || exerciseLevelFilter !== "all" || exerciseEquipmentFilter !== "all";
+
+    function resetExerciseFilters() {
+        setExerciseSearch("");
+        setExerciseMuscleFilter("all");
+        setExerciseLevelFilter("all");
+        setExerciseEquipmentFilter("all");
+    }
 
     async function requestRenewal() {
         setRenewing(true);
@@ -263,19 +293,25 @@ export function MemberPortal() {
         if (!data) return;
         setGeneratingWorkout(true);
         setError("");
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 40000);
         try {
             const response = await fetch("/api/workouts", {
                 method: "POST",
                 credentials: "include",
                 headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
                 body: JSON.stringify({ memberId: data.member.id, ...workoutForm }),
             });
-            const payload = await response.json();
+            const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.message ?? "Không thể tạo giáo án AI.");
             await load();
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Không thể tạo giáo án AI.");
+            setError(e instanceof Error && e.name === "AbortError"
+                ? "Yêu cầu tạo giáo án đã hết thời gian chờ. Kiểm tra kết nối và thử lại."
+                : e instanceof Error ? e.message : "Không thể tạo giáo án AI.");
         } finally {
+            clearTimeout(timeout);
             setGeneratingWorkout(false);
         }
     }
@@ -294,9 +330,23 @@ export function MemberPortal() {
 
     const membership = data.membership;
     const unreadNotifications = data.notifications.filter((item) => !item.isRead).length;
+    const sectionTitles: Record<MemberPortalSection, string> = {
+        overview: "Tổng quan",
+        membership: "Gói tập của tôi",
+        profile: "Thông tin cá nhân",
+        trainer: "Huấn luyện viên",
+        notifications: "Thông báo",
+        "check-ins": "Lịch sử check-in",
+        payments: "Lịch sử thanh toán",
+        "ai-workout": "AI Workout",
+        schedule: "Lịch tập của tôi",
+        exercises: "Kho bài tập",
+    };
 
     return (
-        <div className="space-y-6 p-5 md:p-8">
+        <div id="member-home" className="space-y-4 p-3 sm:space-y-6 sm:p-5 md:p-8">
+            {section !== "overview" && <div className="min-w-0"><p className="text-[10px] font-bold tracking-[.14em] text-[#635bff]">KHU VỰC HỘI VIÊN</p><h1 className="mt-1 text-xl font-bold text-[#172033] sm:text-2xl">{sectionTitles[section]}</h1></div>}
+            {section === "overview" && <>
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <p className="text-sm font-semibold text-[#635bff]">KHU VỰC HỘI VIÊN</p>
@@ -350,8 +400,15 @@ export function MemberPortal() {
                     {memberQrImage ? <img src={memberQrImage} alt="Mã QR hội viên" className="h-full w-full object-contain" /> : <span className="text-xs text-[var(--muted)]">Đang tạo mã QR...</span>}
                 </div>
             </section>
+            </>}
 
-            <section id="membership" className="card scroll-mt-6 p-6">
+            {error && section !== "overview" && (
+                <div className="rounded-xl border border-[var(--danger)]/20 bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]">
+                    {error}
+                </div>
+            )}
+
+            <section id="membership" className={section === "membership" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                 <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h2 className="text-lg font-bold">Gói tập và lịch sử đăng ký</h2>
@@ -396,8 +453,8 @@ export function MemberPortal() {
                 </div>
             </section>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-                <section id="profile" className="card scroll-mt-6 p-6">
+            <div className={section === "profile" || section === "trainer" ? "grid gap-4 lg:grid-cols-2" : "hidden"}>
+                <section id="profile" className={section === "profile" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                     <div className="mb-4 flex items-center justify-between gap-3">
                         <div>
                             <h2 className="text-lg font-bold">Thông tin cá nhân</h2>
@@ -415,7 +472,7 @@ export function MemberPortal() {
                     </div>
                 </section>
 
-                <section id="trainer" className="card scroll-mt-6 p-6">
+                <section id="trainer" className={section === "trainer" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                     <h2 className="text-lg font-bold">PT / Trainer</h2>
                     <p className="mt-1 text-sm text-[var(--muted)]">Danh sách huấn luyện viên đang hoạt động tại trung tâm.</p>
                     <div className="mt-4 space-y-3">
@@ -435,7 +492,7 @@ export function MemberPortal() {
                 </section>
             </div>
 
-            <section className="card scroll-mt-6 p-6">
+            <section className={section === "profile" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                 <h2 className="text-lg font-bold">Thông tin trung tâm</h2>
                 <p className="mt-1 text-sm text-[var(--muted)]">Thông tin liên hệ của trung tâm bạn đang đăng ký.</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -446,7 +503,7 @@ export function MemberPortal() {
                 </div>
             </section>
 
-            <section id="notifications" className="card scroll-mt-6 overflow-hidden">
+            <section id="notifications" className={section === "notifications" ? "card scroll-mt-6 overflow-hidden" : "hidden"}>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-6">
                     <div><h2 className="text-lg font-bold">Thông báo</h2><p className="mt-1 text-sm text-[var(--muted)]">Thông báo phê duyệt tài khoản, gia hạn và hoạt động của trung tâm.</p></div>
                     {unreadNotifications > 0 && <button className="btn btn-secondary" onClick={() => void markAllNotificationsRead()}>Đánh dấu tất cả đã đọc</button>}
@@ -467,8 +524,8 @@ export function MemberPortal() {
                 </div>
             </section>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-                <section id="checkins" className="card scroll-mt-6 overflow-hidden">
+            <div className={section === "check-ins" || section === "payments" ? "grid gap-4 lg:grid-cols-2" : "hidden"}>
+                <section id="checkins" className={section === "check-ins" ? "card scroll-mt-6 overflow-hidden" : "hidden"}>
                     <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử check-in</h2><p className="mt-1 text-sm text-[var(--muted)]">{data.checkIns.length} lượt được API trả về.</p></div>
                     <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Thời gian</th><th className="px-5 py-3">Hình thức</th><th className="px-5 py-3">Trạng thái</th></tr></thead><tbody>
                         {data.checkIns.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{new Date(item.checkedInAt).toLocaleString("vi-VN")}</td><td className="px-5 py-3">{item.method === "QR_CODE" ? "QR Code" : "Quầy lễ tân"}</td><td className="px-5 py-3"><span className={item.status === "VALID" ? "badge badge-success" : "badge badge-danger"}>{item.status === "VALID" ? "Hợp lệ" : item.status === "REJECTED" ? "Từ chối" : String(item.status ?? "Không rõ")}</span></td></tr>)}
@@ -477,7 +534,7 @@ export function MemberPortal() {
                     
                 </section>
 
-                <section id="payments" className="card scroll-mt-6 overflow-hidden">
+                <section id="payments" className={section === "payments" ? "card scroll-mt-6 overflow-hidden" : "hidden"}>
                     <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử thanh toán</h2><p className="mt-1 text-sm text-[var(--muted)]">Xem chi tiết từng khoản và mở lại mã QR cho khoản chuyển khoản đang chờ.</p></div>
                     <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Gói tập</th><th className="px-5 py-3">Mã thanh toán</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3">Thao tác</th></tr></thead><tbody>
                         {data.payments.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{formatDate(item.paidAt ?? item.createdAt)}</td><td className="px-5 py-3">{item.packageName ?? item.membership?.package?.name ?? "Chưa xác định"}</td><td className="px-5 py-3 font-mono text-xs">{item.paymentCode ?? (item.method === "BANK_TRANSFER" ? "Chưa có mã" : "Không áp dụng")}</td><td className="px-5 py-3 font-medium">{formatMoney(item.amount)}</td><td className="px-5 py-3">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</td><td className="px-5 py-3"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span></td><td className="px-5 py-3">{item.status === "PENDING" && item.method === "BANK_TRANSFER" ? <button className="btn btn-primary whitespace-nowrap" disabled={renewing} onClick={() => void openPaymentCheckout(item)}><CreditCard size={15} /> Xem mã QR / Thanh toán</button> : <span className="text-xs text-[var(--muted)]">Không có thao tác</span>}</td></tr>)}
@@ -487,7 +544,7 @@ export function MemberPortal() {
                 </section>
             </div>
 
-            <section id="ai-workout" className="card scroll-mt-6 p-6">
+            <section id="ai-workout" className={section === "ai-workout" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                 <div className="flex items-center gap-2"><Sparkles size={18} className="text-[#635bff]" /><h2 className="text-lg font-bold">Tạo AI Workout</h2></div>
                 <p className="mt-1 text-sm text-[var(--muted)]">Tạo giáo án cá nhân hóa, lưu vào tài khoản và xem lại ở bên dưới.</p>
                 <form className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4" onSubmit={generateWorkout}>
@@ -498,33 +555,60 @@ export function MemberPortal() {
                     <label className="text-sm font-semibold lg:col-span-2">Thiết bị<input className="field mt-2" value={workoutForm.equipment} onChange={(e) => setWorkoutForm({ ...workoutForm, equipment: e.target.value })} /></label>
                     <label className="text-sm font-semibold">Hạn chế / đau<textarea className="field mt-2 min-h-24" value={workoutForm.limitations} onChange={(e) => setWorkoutForm({ ...workoutForm, limitations: e.target.value })} placeholder="Ví dụ: đau gối, đau vai..." /></label>
                     <label className="text-sm font-semibold">Sở thích<textarea className="field mt-2 min-h-24" value={workoutForm.preferences} onChange={(e) => setWorkoutForm({ ...workoutForm, preferences: e.target.value })} placeholder="Ví dụ: thích tập máy..." /></label>
-                    <div className="md:col-span-2 lg:col-span-4"><button className="btn btn-primary" disabled={generatingWorkout}><Sparkles size={16} />{generatingWorkout ? "Đang tạo giáo án..." : "Tạo giáo án"}</button></div>
+                    <div className="md:col-span-2 lg:col-span-4">
+                        <button className="btn btn-primary" disabled={generatingWorkout}><Sparkles size={16} />{generatingWorkout ? "Đang phân tích và tạo giáo án..." : "Tạo giáo án"}</button>
+                        {generatingWorkout && <p className="mt-2 text-xs text-[var(--muted)]">AI có thể cần một chút thời gian. Hệ thống sẽ tự thử lại nếu nhà cung cấp tạm thời quá tải.</p>}
+                    </div>
                 </form>
             </section>
 
-            <section id="schedule" className="card scroll-mt-6 p-6">
+            <section id="schedule" className={section === "schedule" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div><h2 className="text-lg font-bold">AI Workout & lịch tập đã lưu</h2><p className="mt-1 text-sm text-[var(--muted)]">Các kế hoạch được lưu trực tiếp trong PostgreSQL.</p></div>
                     {data.workoutPlans.length > 0 && <button className="btn btn-secondary" onClick={() => window.print()}>In lịch tập</button>}
                 </div>
                 <div className="mt-5 space-y-4">
                     {data.workoutPlans.length === 0 ? <p className="text-sm text-[var(--muted)]">Chưa có kế hoạch tập luyện.</p> : data.workoutPlans.map((plan) => (
-                        <div key={plan.id} className="rounded-xl border border-[var(--border)] p-5">
+                        <div key={plan.id} className="rounded-xl border border-[var(--border)] p-4 sm:p-5">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div><div className="font-semibold">{plan.goal}</div><div className="mt-1 text-sm text-[var(--muted)]">{plan.sessionsPerWeek} buổi/tuần · {plan.durationMinutes} phút/buổi · {plan.level}</div></div>
-                                <span className="text-xs text-[var(--muted)]">{formatDate(plan.createdAt)}</span>
+                                <div className="flex items-center gap-3"><span className="text-xs text-[var(--muted)]">{formatDate(plan.createdAt)}</span><button type="button" className="btn btn-secondary" aria-expanded={expandedWorkoutPlans.includes(plan.id)} onClick={() => setExpandedWorkoutPlans((current) => current.includes(plan.id) ? current.filter((id) => id !== plan.id) : [...current, plan.id])}>{expandedWorkoutPlans.includes(plan.id) ? "Thu gọn" : "Xem giáo án"}</button></div>
                             </div>
-                            <div className="mt-4 grid gap-3 md:grid-cols-2">{plan.days.map((day: any) => <div key={day.id} className="rounded-lg bg-[var(--surface-subtle)] p-4"><div className="font-semibold">{day.dayName}: {day.title}</div><div className="mt-1 text-xs text-[var(--muted)]">{day.focus}</div><ul className="mt-3 space-y-2 text-sm">{day.exercises.map((item: any) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2"><span>{item.exercise?.name} · {item.sets ?? 0} set · {item.reps ? item.reps + " reps" : item.durationMinutes + " phút"} · nghỉ {item.restSeconds ?? 0}s</span><button type="button" className="text-xs font-semibold text-indigo-600 hover:underline" onClick={() => item.exercise && setSelectedExercise({ ...item.exercise, equipment: item.exercise.equipment ?? "", description: item.exercise.description ?? "" })}>Xem hướng dẫn</button></li>)}</ul></div>)}</div>
-                            {plan.notes && <div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{plan.notes}</div>}
+                            {expandedWorkoutPlans.includes(plan.id) && <><div className="mt-4 grid gap-3 md:grid-cols-2">{plan.days.map((day: any) => <div key={day.id} className="rounded-lg bg-[var(--surface-subtle)] p-4"><div className="font-semibold">{day.dayName}: {day.title}</div><div className="mt-1 text-xs text-[var(--muted)]">{day.focus}</div><ul className="mt-3 space-y-2 text-sm">{day.exercises.map((item: any) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2"><span>{item.exercise?.name} · {item.sets ?? 0} set · {item.reps ? item.reps + " reps" : item.durationMinutes + " phút"} · nghỉ {item.restSeconds ?? 0}s</span><button type="button" className="text-xs font-semibold text-indigo-600 hover:underline" onClick={() => item.exercise && setSelectedExercise({ ...item.exercise, equipment: item.exercise.equipment ?? "", description: item.exercise.description ?? "" })}>Xem hướng dẫn</button></li>)}</ul></div>)}</div>{plan.notes && <div className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{plan.notes}</div>}</>}
                         </div>
                     ))}
                 </div>
             </section>
 
-            <section id="exercises" className="card scroll-mt-6 p-6">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div><div className="flex items-center gap-2"><Dumbbell size={18} /><h2 className="text-lg font-bold">Exercise Database</h2></div><p className="mt-1 text-sm text-[var(--muted)]">Tra cứu toàn bộ {data.exercises.length} bài tập theo tên, nhóm cơ, trình độ hoặc thiết bị.</p></div>
-                    <input className="field max-w-xs" value={exerciseSearch} onChange={(e) => setExerciseSearch(e.target.value)} placeholder="Tìm bài tập..." />
+            <section id="exercises" className={section === "exercises" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
+                <div className="mb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div><div className="flex items-center gap-2"><Dumbbell size={18} /><h2 className="text-lg font-bold">Kho bài tập</h2></div><p className="mt-1 text-sm text-[var(--muted)]">Lọc theo nhóm cơ, trình độ và thiết bị để tìm bài phù hợp. Có {filteredExercises.length}/{data.exercises.length} bài tập phù hợp.</p></div>
+                        {hasExerciseFilters && <button type="button" onClick={resetExerciseFilters} className="text-sm font-semibold text-indigo-600 transition hover:text-indigo-800">Xóa bộ lọc</button>}
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <label className="text-xs font-semibold text-[var(--muted)]">Nhóm cơ
+                            <select className="field mt-1" value={exerciseMuscleFilter} onChange={(e) => setExerciseMuscleFilter(e.target.value)}>
+                                <option value="all">Tất cả nhóm cơ</option>
+                                {exerciseFilterOptions.muscles.map((value) => <option key={value} value={value}>{value}</option>)}
+                            </select>
+                        </label>
+                        <label className="text-xs font-semibold text-[var(--muted)]">Trình độ
+                            <select className="field mt-1" value={exerciseLevelFilter} onChange={(e) => setExerciseLevelFilter(e.target.value)}>
+                                <option value="all">Tất cả trình độ</option>
+                                {exerciseFilterOptions.levels.map((value) => <option key={value} value={value}>{value}</option>)}
+                            </select>
+                        </label>
+                        <label className="text-xs font-semibold text-[var(--muted)]">Thiết bị
+                            <select className="field mt-1" value={exerciseEquipmentFilter} onChange={(e) => setExerciseEquipmentFilter(e.target.value)}>
+                                <option value="all">Tất cả thiết bị</option>
+                                {exerciseFilterOptions.equipment.map((value) => <option key={value} value={value}>{value}</option>)}
+                            </select>
+                        </label>
+                        <label className="text-xs font-semibold text-[var(--muted)]">Tìm theo tên (không bắt buộc)
+                            <input className="field mt-1" value={exerciseSearch} onChange={(e) => setExerciseSearch(e.target.value)} placeholder="Nhập tên nếu đã biết..." />
+                        </label>
+                    </div>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                     {filteredExercises.map((exercise) => {

@@ -1,42 +1,37 @@
 @startuml
 !theme plain
-title Biểu đồ hoạt động Hybrid - AI Workout
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam defaultFontSize 18
+skinparam activityFontSize 18
+skinparam activityDiamondFontSize 17
+skinparam swimlaneTitleFontSize 19
+skinparam titleFontSize 22
+skinparam padding 12
+skinparam ArrowThickness 1.5
+skinparam shadowing false
+title Biểu đồ hoạt động - AI Workout
 
 |Hội viên|
 start
-:Truy cập AI Workout;
-:Nhập nhu cầu tập luyện;
-:Nhập thông tin liên quan;
+:Nhập mục tiêu và thông tin tập luyện;
+:Gửi yêu cầu tạo giáo án;
 
 |Hệ thống|
-:Tiếp nhận dữ liệu;
-:Phân tích nhu cầu tập luyện;
-
-if (Dữ liệu hợp lệ?) then (Có)
-    :Tìm kiếm bài tập phù hợp;
-    :Kiểm tra điều kiện tập luyện;
-    :Đề xuất bài tập;
-    :Tạo kế hoạch tập luyện;
-
+:Kiểm tra thông tin;
+if (Thông tin hợp lệ?) then (Có)
+  :Chọn bài tập phù hợp;
+  :Gửi yêu cầu đến AI;
+  :Nhận và kiểm tra giáo án;
+  if (Giáo án hợp lệ?) then (Có)
+    :Lưu giáo án;
     |Hội viên|
-    :Xem kế hoạch tập luyện;
-
-    if (Lưu kế hoạch?) then (Có)
-        :Lưu kế hoạch;
-    else (Không)
-    endif
-
-    if (In lịch tập?) then (Có)
-        :In lịch tập;
-    else (Không)
-    endif
-
+    :Xem và in giáo án;
+  else (Không)
+    :Thông báo không tạo được giáo án;
+  endif
 else (Không)
-    :Thông báo dữ liệu chưa đầy đủ;
-
-    |Hội viên|
-    :Nhập lại nhu cầu;
+  :Thông báo thông tin chưa hợp lệ;
 endif
-
 stop
 @enduml

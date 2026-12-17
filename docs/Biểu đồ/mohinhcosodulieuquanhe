@@ -2,9 +2,12 @@
 !theme plain
 left to right direction
 
+' Giữ phong cách, cỡ chữ và kích thước bảng theo ảnh RM gốc
 skinparam linetype ortho
 skinparam shadowing false
 skinparam roundcorner 0
+skinparam nodesep 12
+skinparam ranksep 18
 skinparam entity {
     BackgroundColor White
     BorderColor Black
@@ -12,206 +15,364 @@ skinparam entity {
     FontSize 11
 }
 
-entity "USER" as User {
-    * id : UUID <<PK>>
+entity "GYM_SETTING" as GymSetting {
+    * id : String <<PK>>
     --
-    email : VARCHAR
-    passwordHash : VARCHAR
+    branchId : String <<FK>>
     name : VARCHAR
+    value : TEXT
+    group : VARCHAR
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "TRAINER" as Trainer {
+    * id : String <<PK>>
+    --
+    branchId : String <<FK>>
+    fullName : VARCHAR
+    email : VARCHAR?
     phone : VARCHAR
-    role : VARCHAR
-    status : VARCHAR
+    specialty : VARCHAR?
+    bio : TEXT?
+    hourlyRate : DECIMAL?
+    isActive : BOOLEAN
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "USER" as User {
+    * id : String <<PK>>
+    --
+    email : VARCHAR?
+    phone : VARCHAR?
+    passwordHash : VARCHAR
+    fullName : VARCHAR
+    role : ENUM
+    isActive : BOOLEAN
+    approvalStatus : ENUM
+    memberId : String? <<FK, UQ>>
     createdAt : TIMESTAMP
     updatedAt : TIMESTAMP
 }
 
 entity "SESSION" as Session {
-    * id : UUID <<PK>>
+    * id : String <<PK>>
     --
-    userId : UUID <<FK>>
-    tokenHash : VARCHAR
+    tokenHash : VARCHAR <<UQ>>
+    userId : String <<FK>>
     expiresAt : TIMESTAMP
     createdAt : TIMESTAMP
 }
 
-entity "MEMBER" as Member {
-    * id : UUID <<PK>>
+entity "USER_BRANCH" as UserBranch {
+    * id : String <<PK>>
     --
-    memberCode : VARCHAR
+    userId : String <<FK>>
+    branchId : String <<FK>>
+    createdAt : TIMESTAMP
+    UQ(userId, branchId)
+}
+
+entity "BRANCH" as Branch {
+    * id : String <<PK>>
+    --
+    code : VARCHAR <<UQ>>
     name : VARCHAR
-    email : VARCHAR
-    phone : VARCHAR
-    dateOfBirth : DATE
-    gender : VARCHAR
-    address : VARCHAR
-    status : VARCHAR
+    address : VARCHAR?
+    phone : VARCHAR?
+    email : VARCHAR?
+    isActive : BOOLEAN
     createdAt : TIMESTAMP
     updatedAt : TIMESTAMP
-}
-
-entity "GYM_PACKAGE" as GymPackage {
-    * id : UUID <<PK>>
-    --
-    name : VARCHAR
-    code : VARCHAR
-    description : TEXT
-    duration : INTEGER
-    price : DECIMAL
-    status : VARCHAR
-    createdAt : TIMESTAMP
-    updatedAt : TIMESTAMP
-}
-
-entity "MEMBERSHIP" as Membership {
-    * id : UUID <<PK>>
-    --
-    memberId : UUID <<FK>>
-    packageId : UUID <<FK>>
-    startDate : DATE
-    endDate : DATE
-    status : VARCHAR
-    createdAt : TIMESTAMP
-    updatedAt : TIMESTAMP
-}
-
-entity "PAYMENT" as Payment {
-    * id : UUID <<PK>>
-    --
-    memberId : UUID <<FK>>
-    membershipId : UUID <<FK>>
-    amount : DECIMAL
-    paymentMethod : VARCHAR
-    status : VARCHAR
-    transactionCode : VARCHAR
-    paidAt : TIMESTAMP
-    createdAt : TIMESTAMP
-    updatedAt : TIMESTAMP
-}
-
-entity "CHECK_IN" as CheckIn {
-    * id : UUID <<PK>>
-    --
-    memberId : UUID <<FK>>
-    method : VARCHAR
-    status : VARCHAR
-    checkInAt : TIMESTAMP
-    createdAt : TIMESTAMP
 }
 
 entity "LEAD" as Lead {
-    * id : UUID <<PK>>
+    * id : String <<PK>>
     --
-    name : VARCHAR
+    branchId : String <<FK>>
+    fullName : VARCHAR
     phone : VARCHAR
-    email : VARCHAR
-    source : VARCHAR
-    status : VARCHAR
-    note : TEXT
-    createdAt : TIMESTAMP
-    updatedAt : TIMESTAMP
-}
-
-entity "TRAINER_PROFILE" as TrainerProfile {
-    * id : UUID <<PK>>
-    --
-    userId : UUID <<FK>>
-    specialization : VARCHAR
-    experience : INTEGER
-    status : VARCHAR
+    email : VARCHAR?
+    source : VARCHAR?
+    status : ENUM
+    nextFollowUpAt : TIMESTAMP?
+    note : TEXT?
+    createdById : String? <<FK>>
+    updatedById : String? <<FK>>
     createdAt : TIMESTAMP
     updatedAt : TIMESTAMP
 }
 
 entity "CRM_ACTIVITY" as CrmActivity {
-    * id : UUID <<PK>>
+    * id : String <<PK>>
     --
-    leadId : UUID <<FK>>
-    memberId : UUID <<FK>>
-    userId : UUID <<FK>>
+    branchId : String <<FK>>
+    memberId : String? <<FK>>
+    leadId : String? <<FK>>
+    createdById : String? <<FK>>
+    type : ENUM
+    note : TEXT?
+    status : ENUM
+    scheduledAt : TIMESTAMP?
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "MEMBER" as Member {
+    * id : String <<PK>>
+    --
+    branchId : String <<FK>>
+    memberCode : VARCHAR <<UQ>>
+    qrCode : VARCHAR <<UQ>>
+    fullName : VARCHAR
+    phone : VARCHAR
+    email : VARCHAR?
+    dateOfBirth : TIMESTAMP?
+    address : VARCHAR?
+    status : ENUM
+    joinedAt : TIMESTAMP
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+    lastInactivityReminderSentAt : TIMESTAMP?
+}
+
+entity "WORKOUT_PLAN" as WorkoutPlan {
+    * id : String <<PK>>
+    --
+    branchId : String <<FK>>
+    memberId : String <<FK>>
+    createdById : String? <<FK>>
+    goal : VARCHAR
+    level : VARCHAR
+    sessionsPerWeek : INTEGER
+    durationMinutes : INTEGER
+    equipment : VARCHAR
+    preferences : TEXT?
+    notes : TEXT?
+    aiModel : VARCHAR
+    aiResponseId : VARCHAR?
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "GYM_PACKAGE" as GymPackage {
+    * id : String <<PK>>
+    --
+    branchId : String <<FK>>
+    code : VARCHAR
+    name : VARCHAR
+    durationDays : INTEGER
+    price : DECIMAL
+    description : TEXT?
+    status : ENUM
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+    UQ(branchId, code)
+}
+
+entity "MEMBERSHIP" as Membership {
+    * id : String <<PK>>
+    --
+    memberId : String <<FK>>
+    packageId : String <<FK>>
+    startDate : TIMESTAMP
+    endDate : TIMESTAMP
+    price : DECIMAL
+    status : ENUM
+    note : TEXT?
+    renewalReminderSentAt : TIMESTAMP?
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "CHECK_IN" as CheckIn {
+    * id : String <<PK>>
+    --
+    branchId : String <<FK>>
+    memberId : String <<FK>>
+    checkedInAt : TIMESTAMP
+    method : ENUM
+    status : ENUM
+    createdAt : TIMESTAMP
+}
+
+entity "PAYMENT" as Payment {
+    * id : String <<PK>>
+    --
+    branchId : String <<FK>>
+    memberId : String <<FK>>
+    membershipId : String? <<FK>>
+    amount : DECIMAL
+    method : ENUM
+    status : ENUM
+    paidAt : TIMESTAMP?
+    expiresAt : TIMESTAMP?
+    note : TEXT?
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
+
+entity "NOTIFICATION" as Notification {
+    * id : String <<PK>>
+    --
+    userId : String <<FK>>
     type : VARCHAR
-    status : VARCHAR
-    content : TEXT
-    scheduledAt : TIMESTAMP
-    completedAt : TIMESTAMP
+    title : VARCHAR
+    message : TEXT
+    entity : VARCHAR?
+    entityId : VARCHAR?
+    isRead : BOOLEAN
+    createdAt : TIMESTAMP
+}
+
+entity "AUDIT_LOG" as AuditLog {
+    * id : String <<PK>>
+    --
+    branchId : String? <<FK>>
+    actorUserId : String? <<FK>>
+    action : VARCHAR
+    entity : VARCHAR
+    entityId : VARCHAR?
+    targetName : VARCHAR?
+    details : TEXT?
     createdAt : TIMESTAMP
 }
 
 entity "EXERCISE" as Exercise {
-    * id : UUID <<PK>>
+    * id : String <<PK>>
     --
     name : VARCHAR
-    description : TEXT
-    muscleGroup : VARCHAR
-    difficulty : VARCHAR
-    equipment : VARCHAR
-    goal : VARCHAR
-    instructions : TEXT
-    precautions : TEXT
-    status : VARCHAR
+    muscle : VARCHAR
+    equipment : VARCHAR?
+    level : VARCHAR
+    description : TEXT?
+    instructions : TEXT?
+    safetyNotes : TEXT?
+    isActive : BOOLEAN
     createdAt : TIMESTAMP
     updatedAt : TIMESTAMP
 }
 
-entity "GYM_SETTING" as GymSetting {
-    * id : UUID <<PK>>
+entity "EXERCISE_MEDIA" as ExerciseMedia {
+    * id : String <<PK>>
     --
-    key : VARCHAR
-    value : TEXT
-    description : TEXT
-    updatedAt : TIMESTAMP
-}
-
-entity "WORKOUT_PLAN" as WorkoutPlan {
-    * id : UUID <<PK>>
-    --
-    memberId : UUID <<FK>>
-    name : VARCHAR
-    goal : VARCHAR
-    description : TEXT
+    exerciseId : String <<FK>>
+    type : ENUM
+    url : VARCHAR
+    storageKey : VARCHAR? <<UQ>>
+    originalName : VARCHAR?
+    mimeType : VARCHAR?
+    fileSize : INTEGER?
+    sortOrder : INTEGER
+    sourceType : ENUM
+    rightsStatus : ENUM
+    sourceName : VARCHAR?
+    sourceUrl : VARCHAR?
+    licenseName : VARCHAR?
+    licenseUrl : VARCHAR?
+    attribution : TEXT?
+    verifiedAt : TIMESTAMP?
+    uploadedById : String? <<FK>>
     createdAt : TIMESTAMP
-    updatedAt : TIMESTAMP
 }
 
 entity "WORKOUT_DAY" as WorkoutDay {
-    * id : UUID <<PK>>
+    * id : String <<PK>>
     --
-    workoutPlanId : UUID <<FK>>
+    workoutPlanId : String <<FK>>
     dayNumber : INTEGER
-    name : VARCHAR
-    note : TEXT
+    dayName : VARCHAR
+    title : VARCHAR
+    focus : VARCHAR
+    createdAt : TIMESTAMP
 }
 
 entity "WORKOUT_EXERCISE" as WorkoutExercise {
-    * id : UUID <<PK>>
+    * id : String <<PK>>
     --
-    workoutDayId : UUID <<FK>>
-    exerciseId : UUID <<FK>>
-    sets : INTEGER
-    reps : INTEGER
-    duration : INTEGER
-    restTime : INTEGER
-    note : TEXT
+    workoutDayId : String <<FK>>
+    exerciseId : String <<FK>>
+    sortOrder : INTEGER
+    sets : INTEGER?
+    reps : INTEGER?
+    durationMinutes : INTEGER?
+    restSeconds : INTEGER?
+    note : TEXT?
+    createdAt : TIMESTAMP
+    UQ(workoutDayId, sortOrder)
 }
 
+entity "EXERCISE_EMBEDDING" as ExerciseEmbedding {
+    * id : String <<PK>>
+    --
+    exerciseId : String <<FK, UQ>>
+    model : VARCHAR
+    contentHash : VARCHAR
+    embedding : vector(1024)
+    createdAt : TIMESTAMP
+    updatedAt : TIMESTAMP
+}
 
+' Bố trí các cụm thực thể gọn, theo luồng nghiệp vụ; chỉ là liên kết ẩn để căn vị trí
+GymSetting -[hidden]right-> Trainer
+Trainer -[hidden]right-> User
+User -[hidden]right-> Session
+Session -[hidden]right-> UserBranch
+UserBranch -[hidden]right-> Branch
+
+Lead -[hidden]right-> CrmActivity
+CrmActivity -[hidden]right-> Member
+Member -[hidden]right-> WorkoutPlan
+
+GymPackage -[hidden]right-> Membership
+Membership -[hidden]right-> CheckIn
+CheckIn -[hidden]right-> Payment
+Payment -[hidden]right-> Notification
+Notification -[hidden]right-> AuditLog
+
+Exercise -[hidden]right-> ExerciseMedia
+ExerciseMedia -[hidden]right-> WorkoutDay
+WorkoutDay -[hidden]right-> WorkoutExercise
+WorkoutExercise -[hidden]right-> ExerciseEmbedding
+
+' Quan hệ khóa ngoại thực tế
 User ||--o{ Session
-User ||--o| TrainerProfile
+User ||--o{ UserBranch
+Branch ||--o{ UserBranch
+Branch ||--o{ Member
+Branch ||--o{ GymPackage
+Branch ||--o{ Lead
+Branch ||--o{ CheckIn
+Branch ||--o{ Payment
+Branch ||--o{ CrmActivity
+Branch ||--o{ Trainer
+Branch ||--o{ GymSetting
+Branch ||--o{ WorkoutPlan
+Branch ||--o{ AuditLog
 
 Member ||--o{ Membership
 GymPackage ||--o{ Membership
-
 Member ||--o{ Payment
-Membership ||--o{ Payment
-
+Membership |o--o{ Payment
 Member ||--o{ CheckIn
-
-Lead ||--o{ CrmActivity
 Member ||--o{ CrmActivity
-User ||--o{ CrmActivity
+Lead |o--o{ CrmActivity
 
+User |o--o{ Lead : createdById
+User |o--o{ Lead : updatedById
+User |o--o{ CrmActivity
+User |o--o{ WorkoutPlan
+User |o--o{ AuditLog
+User ||--o{ Notification
+User |o--o{ ExerciseMedia
+User |o--o| Member : memberId
+
+Exercise ||--o{ ExerciseMedia
 Member ||--o{ WorkoutPlan
 WorkoutPlan ||--o{ WorkoutDay
 WorkoutDay ||--o{ WorkoutExercise
 Exercise ||--o{ WorkoutExercise
+Exercise ||--o| ExerciseEmbedding
 
 @enduml

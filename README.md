@@ -46,6 +46,10 @@ Exercise data by [RepDB](https://repdb.co). Nội dung sử dụng theo [RepDB F
 
 Exercise video by [Your Move](https://ymove.app/free-exercise-videos). Bộ video miễn phí hiện hành yêu cầu ghi công và không được bán/phân phối lại như thư viện video độc lập. Video Wikimedia Commons được ghi công và giữ license riêng theo từng file trong `ExerciseMedia`.
 
+## Chạy website demo trên Cloudflare
+
+Frontend đã được deploy tại `https://fuiragym.site`; backend chạy local bằng Docker và được public tạm thời qua Cloudflare Quick Tunnel. Khi bật máy lại, không cần build/deploy frontend mỗi lần: khởi động Docker, mở Quick Tunnel, cập nhật biến Production `BACKEND_PUBLIC_URL` trên Worker `fuiragym-web` nếu URL tunnel thay đổi. Xem hướng dẫn từng bước tại [docs/cloudflare-demo-runbook.md](docs/cloudflare-demo-runbook.md).
+
 ## Ghi nhớ: cập nhật kho ảnh/video bài tập
 
 Mở PowerShell tại thư mục gốc project và chạy:
