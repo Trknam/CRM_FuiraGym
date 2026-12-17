@@ -1,0 +1,61 @@
+@startuml
+title Sequence - Admin phê duyệt tài khoản Hội viên
+!theme plain
+autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 22
+skinparam sequenceTitleFontSize 27
+skinparam sequenceActorFontSize 24
+skinparam sequenceParticipantFontSize 24
+skinparam sequenceMessageFontSize 22
+skinparam sequenceGroupFontSize 22
+skinparam sequenceNoteFontSize 21
+skinparam sequenceReferenceFontSize 21
+<style>
+participant {
+  Padding 12
+}
+</style>
+skinparam BoxPadding 8
+skinparam Padding 6
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 100
+
+
+actor "Admin" as Admin
+boundary "Giao diện quản lý tài khoản" as AdminUI
+control "Users Routes" as Users
+database "PostgreSQL" as DB
+entity "Notification" as Notice
+entity "AuditLog" as Audit
+
+Admin -> AdminUI: Mở danh sách tài khoản chờ duyệt
+AdminUI -> Users: GET /api/users
+Users -> DB: Truy vấn tài khoản chờ duyệt
+DB --> Users: Danh sách tài khoản
+Users --> AdminUI: Trả danh sách
+AdminUI --> Admin: Hiển thị tài khoản PENDING
+
+Admin -> AdminUI: Chọn duyệt hoặc từ chối
+AdminUI -> Users: PATCH /api/users\n(approvalStatus)
+Users -> DB: Cập nhật approvalStatus\nvà isActive
+
+alt Admin duyệt
+    DB --> Users: ACTIVE, isActive=true
+    Users -> Notice: Tạo thông báo ACCOUNT_APPROVED
+    Users -> Audit: Ghi nhận thao tác duyệt\n(best-effort)
+    Users --> AdminUI: Tài khoản đã được duyệt
+    AdminUI --> Admin: Hiển thị kết quả
+else Admin từ chối
+    DB --> Users: REJECTED, isActive=false
+    Users -> Notice: Tạo thông báo ACCOUNT_REJECTED
+    Users -> Audit: Ghi nhận thao tác từ chối\n(best-effort)
+    Users --> AdminUI: Tài khoản đã bị từ chối
+    AdminUI --> Admin: Hiển thị kết quả
+end
+@enduml

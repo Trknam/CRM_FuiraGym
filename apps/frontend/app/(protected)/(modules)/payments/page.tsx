@@ -65,9 +65,10 @@ export default function PaymentsPage() {
                         optionLabel: (item) =>
                             String(item.memberName ?? "Hội viên") + " – " +
                             String(item.packageName ?? "Gói tập") + " (" +
-                            String(item.startDate ?? "") + " → " + String(item.endDate ?? "") + ")",
+                            String(item.startDate ?? "") + " → " + String(item.endDate ?? "") + ") · " +
+                            Number(item.price ?? 0).toLocaleString("vi-VN") + " đ · " + String(item.status ?? ""),
                     },
-                    { key: "amount", label: "Số tiền (VNĐ)", type: "number", required: true },
+                    { key: "amount", label: "Số tiền (VNĐ) – gói mới phải thanh toán đủ", type: "number", required: true },
                     {
                         key: "method",
                         label: "Phương thức",

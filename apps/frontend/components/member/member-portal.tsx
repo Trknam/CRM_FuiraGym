@@ -62,10 +62,12 @@ function formatMoney(value: unknown) {
     return Number(value ?? 0).toLocaleString("vi-VN") + " đ";
 }
 
-function membershipLabel(status: string | undefined) {
-    if (status === "ACTIVE") return "Đang hoạt động";
-    if (status === "EXPIRED") return "Hết hạn";
-    if (status === "CANCELLED") return "Đã hủy";
+function membershipLabel(membership: any) {
+    if (membership?.operationalStatus === "PAYMENT_PENDING" || membership?.note === "PAYMENT_PENDING") return "Chờ thanh toán";
+    if (membership?.operationalStatus === "MANUAL_ACTIVATION_REQUIRED" || membership?.note === "MANUAL_ACTIVATION_REQUIRED") return "Chờ kích hoạt";
+    if (membership?.status === "ACTIVE") return "Đang hoạt động";
+    if (membership?.status === "EXPIRED") return "Hết hạn";
+    if (membership?.status === "CANCELLED") return "Đã hủy";
     return "Chưa có gói";
 }
 
@@ -89,6 +91,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
     const [editingProfile, setEditingProfile] = useState(false);
     const [savingProfile, setSavingProfile] = useState(false);
     const [generatingWorkout, setGeneratingWorkout] = useState(false);
+    const [workoutFormCollapsed, setWorkoutFormCollapsed] = useState(false);
     const [workoutForm, setWorkoutForm] = useState(initialWorkoutForm);
     const [exerciseSearch, setExerciseSearch] = useState("");
     const [exerciseMuscleFilter, setExerciseMuscleFilter] = useState("all");
@@ -305,6 +308,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
             });
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(payload.message ?? "Không thể tạo giáo án AI.");
+            setWorkoutFormCollapsed(true);
             await load();
         } catch (e) {
             setError(e instanceof Error && e.name === "AbortError"
@@ -367,20 +371,20 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                 </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-4">
-                <div className="card p-5">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
+                <div className="card p-4 sm:p-5">
                     <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><CheckCircle2 size={17} /> Trạng thái</div>
                     <div className="text-xl font-bold">{data.member.status === "ACTIVE" ? "Đang hoạt động" : "Tạm nghỉ / khóa"}</div>
                 </div>
-                <div className="card p-5">
+                <div className="card p-4 sm:p-5">
                     <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><CalendarDays size={17} /> Gói còn lại</div>
                     <div className="text-xl font-bold">{daysLeft === null ? "—" : Math.max(0, daysLeft) + " ngày"}</div>
                 </div>
-                <div className="card p-5">
+                <div className="card p-4 sm:p-5">
                     <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><Dumbbell size={17} /> Check-in</div>
                     <div className="text-xl font-bold">{data.checkIns.length} lần</div>
                 </div>
-                <div className="card p-5">
+                <div className="card p-4 sm:p-5">
                     <div className="mb-3 flex items-center gap-2 text-sm text-[var(--muted)]"><Bell size={17} /> Thông báo</div>
                     <div className="text-xl font-bold">{unreadNotifications} chưa đọc</div>
                 </div>
@@ -392,8 +396,8 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                     <p className="mt-1 text-sm text-[var(--muted)]">Đưa mã này cho nhân viên tại quầy để quét và ghi nhận lượt vào tập.</p>
                     <p className="mt-3 text-sm font-semibold">{data.member.memberCode}</p>
                     <p className="mt-1 text-xs text-[var(--muted)]">Mã QR được làm mới sau mỗi lần check-in thành công. Nếu mã cũ không còn hiệu lực, hãy tải lại trang này.</p>
-                    {data.member.status !== "ACTIVE" || !membership || membership.status !== "ACTIVE" || new Date(membership.endDate).getTime() < Date.now() ? (
-                        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Gói tập hiện không đủ điều kiện check-in. Mã QR sẽ không được chấp nhận tại quầy.</p>
+                    {data.member.status !== "ACTIVE" || !membership || membership.status !== "ACTIVE" || membership.operationalStatus === "PAYMENT_PENDING" || membership.operationalStatus === "MANUAL_ACTIVATION_REQUIRED" || new Date(membership.startDate).getTime() > Date.now() || new Date(membership.endDate).getTime() < Date.now() ? (
+                        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{membership?.operationalStatus === "PAYMENT_PENDING" || membership?.note === "PAYMENT_PENDING" ? "Gói tập đang chờ thanh toán đủ. Sau khi trung tâm xác nhận thanh toán, quyền check-in sẽ được kích hoạt." : membership?.operationalStatus === "MANUAL_ACTIVATION_REQUIRED" || membership?.note === "MANUAL_ACTIVATION_REQUIRED" ? "Gói tập đang chờ Admin/Staff phê duyệt kích hoạt ngoại lệ." : "Gói tập hiện không đủ điều kiện check-in. Mã QR sẽ không được chấp nhận tại quầy."}</p>
                     ) : null}
                 </div>
                 <div className="mx-auto flex size-44 shrink-0 items-center justify-center rounded-2xl border border-[var(--border)] bg-white p-2 sm:mx-0">
@@ -423,7 +427,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                 {membership ? (
                     <div className="grid gap-4 md:grid-cols-4">
                         <div><div className="text-xs text-[var(--muted)]">Gói</div><div className="mt-1 font-semibold">{membership.package?.name ?? "—"}</div></div>
-                        <div><div className="text-xs text-[var(--muted)]">Trạng thái</div><div className="mt-1 font-semibold">{membershipLabel(membership.status)}</div></div>
+                        <div><div className="text-xs text-[var(--muted)]">Trạng thái</div><div className="mt-1 font-semibold">{membershipLabel(membership)}</div></div>
                         <div><div className="text-xs text-[var(--muted)]">Ngày bắt đầu</div><div className="mt-1 font-semibold">{formatDate(membership.startDate)}</div></div>
                         <div><div className="text-xs text-[var(--muted)]">Ngày hết hạn</div><div className="mt-1 font-semibold">{formatDate(membership.endDate)}</div></div>
                     </div>
@@ -441,7 +445,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                             {data.memberships.map((item) => (
                                 <div key={item.id} className="grid gap-2 rounded-xl border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-5">
                                     <div><div className="text-xs text-[var(--muted)]">Gói tập</div><div className="mt-1 font-semibold">{item.package?.name ?? "—"}</div></div>
-                                    <div><div className="text-xs text-[var(--muted)]">Trạng thái</div><div className="mt-1 font-medium">{membershipLabel(item.status)}</div></div>
+                                    <div><div className="text-xs text-[var(--muted)]">Trạng thái</div><div className="mt-1 font-medium">{membershipLabel(item)}</div></div>
                                     <div><div className="text-xs text-[var(--muted)]">Ngày bắt đầu</div><div className="mt-1 font-medium">{formatDate(item.startDate)}</div></div>
                                     <div><div className="text-xs text-[var(--muted)]">Ngày hết hạn</div><div className="mt-1 font-medium">{formatDate(item.endDate)}</div></div>
                                     <div><div className="text-xs text-[var(--muted)]">Giá gói</div><div className="mt-1 font-medium">{formatMoney(item.price)}</div></div>
@@ -527,27 +531,29 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
             <div className={section === "check-ins" || section === "payments" ? "grid gap-4 lg:grid-cols-2" : "hidden"}>
                 <section id="checkins" className={section === "check-ins" ? "card scroll-mt-6 overflow-hidden" : "hidden"}>
                     <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử check-in</h2><p className="mt-1 text-sm text-[var(--muted)]">{data.checkIns.length} lượt được API trả về.</p></div>
-                    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Thời gian</th><th className="px-5 py-3">Hình thức</th><th className="px-5 py-3">Trạng thái</th></tr></thead><tbody>
+                    <div className="hidden overflow-x-auto sm:block"><table className="w-full text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Thời gian</th><th className="px-5 py-3">Hình thức</th><th className="px-5 py-3">Trạng thái</th></tr></thead><tbody>
                         {data.checkIns.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{new Date(item.checkedInAt).toLocaleString("vi-VN")}</td><td className="px-5 py-3">{item.method === "QR_CODE" ? "QR Code" : "Quầy lễ tân"}</td><td className="px-5 py-3"><span className={item.status === "VALID" ? "badge badge-success" : "badge badge-danger"}>{item.status === "VALID" ? "Hợp lệ" : item.status === "REJECTED" ? "Từ chối" : String(item.status ?? "Không rõ")}</span></td></tr>)}
                         {data.checkIns.length === 0 && <tr><td colSpan={3} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có lịch sử check-in.</td></tr>}
                     </tbody></table></div>
+                    <div className="space-y-2 p-3 sm:hidden">{data.checkIns.length === 0 ? <p className="py-5 text-center text-sm text-[var(--muted)]">Chưa có lịch sử check-in.</p> : data.checkIns.map((item) => <article key={item.id} className="rounded-xl border border-[var(--border)] p-3"><div className="font-semibold">{new Date(item.checkedInAt).toLocaleString("vi-VN")}</div><div className="mt-2 flex items-center justify-between gap-2 text-sm"><span className="text-[var(--muted)]">{item.method === "QR_CODE" ? "QR Code" : "Quầy lễ tân"}</span><span className={item.status === "VALID" ? "badge badge-success" : "badge badge-danger"}>{item.status === "VALID" ? "Hợp lệ" : item.status === "REJECTED" ? "Từ chối" : String(item.status ?? "Không rõ")}</span></div></article>)}</div>
                     
                 </section>
 
                 <section id="payments" className={section === "payments" ? "card scroll-mt-6 overflow-hidden" : "hidden"}>
                     <div className="border-b border-[var(--border)] p-6"><h2 className="text-lg font-bold">Lịch sử thanh toán</h2><p className="mt-1 text-sm text-[var(--muted)]">Xem chi tiết từng khoản và mở lại mã QR cho khoản chuyển khoản đang chờ.</p></div>
-                    <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Gói tập</th><th className="px-5 py-3">Mã thanh toán</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3">Thao tác</th></tr></thead><tbody>
+                    <div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[760px] text-sm"><thead><tr className="border-b border-[var(--border)] text-left"><th className="px-5 py-3">Ngày</th><th className="px-5 py-3">Gói tập</th><th className="px-5 py-3">Mã thanh toán</th><th className="px-5 py-3">Số tiền</th><th className="px-5 py-3">Phương thức</th><th className="px-5 py-3">Trạng thái</th><th className="px-5 py-3">Thao tác</th></tr></thead><tbody>
                         {data.payments.map((item) => <tr key={item.id} className="border-b border-[var(--border)] last:border-0"><td className="px-5 py-3">{formatDate(item.paidAt ?? item.createdAt)}</td><td className="px-5 py-3">{item.packageName ?? item.membership?.package?.name ?? "Chưa xác định"}</td><td className="px-5 py-3 font-mono text-xs">{item.paymentCode ?? (item.method === "BANK_TRANSFER" ? "Chưa có mã" : "Không áp dụng")}</td><td className="px-5 py-3 font-medium">{formatMoney(item.amount)}</td><td className="px-5 py-3">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</td><td className="px-5 py-3"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span></td><td className="px-5 py-3">{item.status === "PENDING" && item.method === "BANK_TRANSFER" ? <button className="btn btn-primary whitespace-nowrap" disabled={renewing} onClick={() => void openPaymentCheckout(item)}><CreditCard size={15} /> Xem mã QR / Thanh toán</button> : <span className="text-xs text-[var(--muted)]">Không có thao tác</span>}</td></tr>)}
                         {data.payments.length === 0 && <tr><td colSpan={7} className="px-5 py-8 text-center text-[var(--muted)]">Chưa có giao dịch.</td></tr>}
                     </tbody></table></div>
+                    <div className="space-y-3 p-3 sm:hidden">{data.payments.length === 0 ? <p className="py-5 text-center text-sm text-[var(--muted)]">Chưa có giao dịch.</p> : data.payments.map((item) => <article key={item.id} className="rounded-xl border border-[var(--border)] p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold">{item.packageName ?? item.membership?.package?.name ?? "Chưa xác định"}</div><div className="mt-1 text-xs text-[var(--muted)]">{formatDate(item.paidAt ?? item.createdAt)}</div></div><div className="shrink-0 text-right font-bold">{formatMoney(item.amount)}</div></div><div className="mt-3 grid grid-cols-2 gap-2 text-xs"><div><div className="text-[var(--muted)]">Mã thanh toán</div><div className="mt-1 break-all font-mono">{item.paymentCode ?? (item.method === "BANK_TRANSFER" ? "Chưa có mã" : "Không áp dụng")}</div></div><div><div className="text-[var(--muted)]">Phương thức</div><div className="mt-1">{item.method === "BANK_TRANSFER" || item.method === "Chuyển khoản" ? "Chuyển khoản" : item.method === "CARD" || item.method === "Thẻ" ? "Thẻ" : "Tiền mặt"}</div></div></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className={item.status === "PAID" || item.status === "Đã thanh toán" ? "badge badge-success" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "badge badge-warning" : "badge badge-danger"}>{item.status === "PAID" || item.status === "Đã thanh toán" ? "Đã thanh toán" : item.status === "PENDING" || item.status === "Chờ thanh toán" ? "Chờ thanh toán" : item.status === "CANCELLED" || item.status === "Đã hủy" ? "Đã hủy" : String(item.status ?? "Không rõ")}</span>{item.status === "PENDING" && item.method === "BANK_TRANSFER" && <button className="btn btn-primary" disabled={renewing} onClick={() => void openPaymentCheckout(item)}><CreditCard size={15} /> Thanh toán</button>}</div></article>)}</div>
                     
                 </section>
             </div>
 
             <section id="ai-workout" className={section === "ai-workout" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
-                <div className="flex items-center gap-2"><Sparkles size={18} className="text-[#635bff]" /><h2 className="text-lg font-bold">Tạo AI Workout</h2></div>
+                <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><Sparkles size={18} className="text-[#635bff]" /><h2 className="text-lg font-bold">Tạo AI Workout</h2></div><button type="button" onClick={() => setWorkoutFormCollapsed((value) => !value)} aria-expanded={!workoutFormCollapsed} className="text-xs font-semibold text-[#635bff]">{workoutFormCollapsed ? "Mở biểu mẫu" : "Thu gọn biểu mẫu"}</button></div>
                 <p className="mt-1 text-sm text-[var(--muted)]">Tạo giáo án cá nhân hóa, lưu vào tài khoản và xem lại ở bên dưới.</p>
-                <form className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4" onSubmit={generateWorkout}>
+                <form className={`${workoutFormCollapsed ? "hidden" : "mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4"}`} onSubmit={generateWorkout}>
                     <label className="text-sm font-semibold">Mục tiêu<select className="field mt-2" value={workoutForm.goal} onChange={(e) => setWorkoutForm({ ...workoutForm, goal: e.target.value })}><option>Tăng cơ</option><option>Giảm mỡ</option><option>Tăng sức mạnh</option><option>Cải thiện thể lực</option></select></label>
                     <label className="text-sm font-semibold">Trình độ<select className="field mt-2" value={workoutForm.level} onChange={(e) => setWorkoutForm({ ...workoutForm, level: e.target.value })}><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
                     <label className="text-sm font-semibold">Buổi / tuần<input className="field mt-2" type="number" min={1} max={7} value={workoutForm.sessionsPerWeek} onChange={(e) => setWorkoutForm({ ...workoutForm, sessionsPerWeek: Number(e.target.value) })} /></label>
@@ -610,7 +616,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                         </label>
                     </div>
                 </div>
-                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-2 lg:grid-cols-4">
                     {filteredExercises.map((exercise) => {
                         const cover = exercise.media?.find((media: any) => media.type === "IMAGE" && (media.rightsStatus === "DECLARED" || media.rightsStatus === "VERIFIED"));
                         return <button type="button" key={exercise.id} onClick={() => setSelectedExercise(exercise)} className="overflow-hidden rounded-xl border border-[var(--border)] p-0 text-left transition hover:border-indigo-300 hover:shadow-sm">

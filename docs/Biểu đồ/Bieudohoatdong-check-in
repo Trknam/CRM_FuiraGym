@@ -4,11 +4,11 @@ skinparam dpi 200
 skinparam defaultFontName Arial
 skinparam defaultFontSize 18
 skinparam activityFontSize 18
-skinparam activityDiamondFontSize 17
+skinparam activityDiamondFontSize bold
 skinparam swimlaneTitleFontSize 19
 skinparam titleFontSize 22
 skinparam padding 12
-skinparam ArrowThickness 1.5
+skinparam ArrowThickness 2
 skinparam shadowing false
 title Biểu đồ hoạt động - Check-in hội viên
 

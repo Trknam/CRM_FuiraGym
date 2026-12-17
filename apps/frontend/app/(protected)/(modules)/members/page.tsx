@@ -39,7 +39,13 @@ export default function MembersPage() {
                     key: "membershipStatus",
                     label: "Trạng thái gói",
                     type: "select",
-                    options: ["Đang hoạt động", "Hết hạn", "Đã hủy"],
+                    options: ["Chờ thanh toán", "Chờ kích hoạt", "Đang hoạt động", "Hết hạn", "Đã hủy"],
+                    hiddenOnCreate: true,
+                },
+                {
+                    key: "activationReason",
+                    label: "Lý do kích hoạt ngoại lệ",
+                    hiddenOnCreate: true,
                 },
                 {
                     key: "startDate",

@@ -2,43 +2,75 @@
 !theme plain
 title Sequence - Dashboard, báo cáo và tra cứu Audit
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
 
-actor "Quản trị viên / Nhân viên" as Actor
-boundary "Dashboard / Reports" as FE
-control "Dashboard Controller" as Dash
-control "Reports Controller" as Report
-control "Audit Controller" as Audit
+actor "Admin / Staff" as Staff
+actor "Admin" as Admin
+boundary "Giao diện Dashboard / Báo cáo" as FE
+boundary "Giao diện Audit" as AuditUI
+control "Dashboard Routes" as Dashboard
+control "Reports Routes" as Reports
+control "Audit Routes" as Audit
 database "PostgreSQL" as DB
 collections "Valkey Cache" as Cache
 
-Actor -> FE : Mở Dashboard
-FE -> Dash : GET /api/dashboard
-Dash -> Cache : Kiểm tra cache
-alt Có cache
-    Cache --> Dash : Metrics
+Staff -> FE: Mở Dashboard
+FE -> Dashboard: GET /api/dashboard
+Dashboard -> Cache: Kiểm tra cache KPI
+alt Cache có dữ liệu
+    Cache --> Dashboard: Metrics
 else Cache miss
-    Dash -> DB : Tổng hợp member / revenue / check-in / CRM
-    DB --> Dash : Metrics
-    Dash -> Cache : Lưu metrics TTL
+    Dashboard -> DB: Tổng hợp hội viên, doanh thu, check-in và CRM
+    DB --> Dashboard: Metrics
+    Dashboard -> Cache: Lưu metrics (TTL 30 giây)
 end
-Dash --> FE : Dashboard data
-FE --> Actor : Hiển thị KPI
+Dashboard --> FE: Dữ liệu Dashboard
+FE --> Staff: Hiển thị KPI
 
-Actor -> FE : Mở Báo cáo
-FE -> Report : GET /api/reports
-Report -> Cache : Kiểm tra cache
-alt Cache miss
-    Report -> DB : Tổng hợp doanh thu + hội viên + check-in + CRM
-    DB --> Report : Report rows
-    Report -> Cache : Lưu báo cáo TTL
+Staff -> FE: Mở Báo cáo
+FE -> Reports: GET /api/reports
+Reports -> Cache: Kiểm tra cache báo cáo
+alt Cache có dữ liệu
+    Cache --> Reports: Report rows
+else Cache miss
+    Reports -> DB: Tổng hợp doanh thu, thanh toán, hội viên, check-in và CRM
+    DB --> Reports: Report rows
+    Reports -> Cache: Lưu báo cáo (TTL 30 giây)
 end
-Report --> FE : Report data
-FE --> Actor : Hiển thị báo cáo
+Reports --> FE: Dữ liệu báo cáo
+FE --> Staff: Hiển thị báo cáo
 
-Actor -> FE : Mở Lịch sử hoạt động
-FE -> Audit : GET /api/audit
-Audit -> DB : Truy vấn AuditLog theo phạm vi
-DB --> Audit : Audit entries
-Audit --> FE : Audit data
-FE --> Actor : Hiển thị người thực hiện + hành động + đối tượng
+Admin -> AuditUI: Mở Lịch sử hoạt động
+AuditUI -> Audit: GET /api/audit
+Audit -> DB: Truy vấn AuditLog
+DB --> Audit: Nhật ký thao tác
+Audit --> AuditUI: Danh sách AuditLog
+AuditUI --> Admin: Hiển thị người thực hiện, hành động và đối tượng
+
+note over Audit,Admin
+API Audit hiện yêu cầu vai trò SUPER_ADMIN.
+Không gộp quyền tra cứu Audit vào luồng Staff.
+end note
 @enduml

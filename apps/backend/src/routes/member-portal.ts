@@ -6,6 +6,7 @@ import { cacheDelete } from "../cache/valkey";
 import { cacheKeys } from "../cache/keys";
 import { isVietnamPhone, normalizePhone, parseDateOnly } from "../validation/auth";
 import { extractPaymentCode, resolvePaymentPackageName } from "../services/member-payment-history";
+import { getMembershipOperationalStatus, isMembershipEligibleForCheckIn } from "../services/membership-eligibility";
 import { assertSePayReceivingAccount, createSePayPaymentCode, createVietQrUrl, formatSePayTransferContent, normalizeVietQrBankId, reconcileSePayPayment } from "../services/sepay-reconciliation";
 
 export const memberPortalRoutes = Router();
@@ -31,7 +32,7 @@ async function loadPortalData(memberId: string, section: string) {
     include: {
       memberships: includeMemberships ? {
         orderBy: [{ status: "asc" }, { endDate: "desc" }],
-        include: { package: true },
+        include: { package: true, payments: { select: { amount: true, status: true } } },
       } : false,
       checkIns: includeCheckIns ? { orderBy: { checkedInAt: "desc" } } : false,
       payments: includePayments ? { orderBy: { createdAt: "desc" }, include: { membership: { include: { package: true } } } } : false,
@@ -56,9 +57,12 @@ async function loadPortalData(memberId: string, section: string) {
 
   if (!member) return null;
 
-  const memberships = member.memberships ?? [];
+  const memberships = (member.memberships ?? []).map((item) => ({
+    ...item,
+    operationalStatus: getMembershipOperationalStatus(item),
+  }));
   const activeMembership =
-    memberships.find((item) => item.status === "ACTIVE" && item.endDate >= now) ??
+    memberships.find((item) => isMembershipEligibleForCheckIn(item, now)) ??
     [...memberships].sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ??
     null;
 
@@ -147,7 +151,9 @@ memberPortalRoutes.get("/", async (req, res) => {
 
     const data = await loadPortalData(member.id, section);
     if (!data) return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
-    const notifications = section === "notifications" ? await prisma.notification.findMany({
+    // Trang tổng quan hiển thị số thông báo chưa đọc, vì vậy cũng cần tải
+    // danh sách thông báo ở section overview.
+    const notifications = ["overview", "notifications"].includes(section) ? await prisma.notification.findMany({
       where: { userId: user.id, type: { not: "AUDIT" } },
       orderBy: { createdAt: "desc" },
       take: 20,

@@ -21,18 +21,22 @@ async function resolveMember(userId) {
         return null;
     return prisma_1.prisma.member.findUnique({ where: { id: user.memberId } });
 }
-async function loadPortalData(memberId) {
+async function loadPortalData(memberId, section) {
     const now = new Date();
+    const includeMemberships = ["overview", "membership", "payments"].includes(section);
+    const includeCheckIns = ["overview", "check-ins"].includes(section);
+    const includePayments = section === "payments";
+    const includeWorkoutPlans = section === "schedule";
     const member = await prisma_1.prisma.member.findUnique({
         where: { id: memberId },
         include: {
-            memberships: {
+            memberships: includeMemberships ? {
                 orderBy: [{ status: "asc" }, { endDate: "desc" }],
                 include: { package: true },
-            },
-            checkIns: { orderBy: { checkedInAt: "desc" } },
-            payments: { orderBy: { createdAt: "desc" }, include: { membership: { include: { package: true } } } },
-            workoutPlans: {
+            } : false,
+            checkIns: includeCheckIns ? { orderBy: { checkedInAt: "desc" } } : false,
+            payments: includePayments ? { orderBy: { createdAt: "desc" }, include: { membership: { include: { package: true } } } } : false,
+            workoutPlans: includeWorkoutPlans ? {
                 orderBy: { createdAt: "desc" },
                 take: 10,
                 include: {
@@ -46,28 +50,29 @@ async function loadPortalData(memberId) {
                         },
                     },
                 },
-            },
+            } : false,
             branch: { select: { id: true, name: true, phone: true, email: true, address: true } },
         },
     });
     if (!member)
         return null;
-    const activeMembership = member.memberships.find((item) => item.status === "ACTIVE" && item.endDate >= now) ??
-        [...member.memberships].sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ??
+    const memberships = member.memberships ?? [];
+    const activeMembership = memberships.find((item) => item.status === "ACTIVE" && item.endDate >= now) ??
+        [...memberships].sort((a, b) => b.endDate.getTime() - a.endDate.getTime())[0] ??
         null;
     // Không đoán tên gói khi hóa đơn cũ thiếu membershipId và không khớp duy nhất.
-    const payments = member.payments.map((payment) => ({
+    const payments = (member.payments ?? []).map((payment) => ({
         ...payment,
-        packageName: (0, member_payment_history_1.resolvePaymentPackageName)(payment, member.memberships),
+        packageName: (0, member_payment_history_1.resolvePaymentPackageName)(payment, memberships),
         paymentCode: (0, member_payment_history_1.extractPaymentCode)(payment.note),
     }));
-    const trainers = await prisma_1.prisma.trainer.findMany({
+    const trainers = section === "trainer" ? await prisma_1.prisma.trainer.findMany({
         where: { branchId: member.branchId, isActive: true },
         orderBy: { fullName: "asc" },
         select: { id: true, fullName: true, phone: true, email: true, specialty: true, bio: true },
         take: 20,
-    });
-    const exercises = await prisma_1.prisma.exercise.findMany({
+    }) : [];
+    const exercises = section === "exercises" ? await prisma_1.prisma.exercise.findMany({
         where: { isActive: true },
         orderBy: [{ muscle: "asc" }, { name: "asc" }],
         select: {
@@ -101,7 +106,7 @@ async function loadPortalData(memberId) {
                 },
             },
         },
-    });
+    }) : [];
     return {
         member: {
             id: member.id,
@@ -117,10 +122,10 @@ async function loadPortalData(memberId) {
             branch: member.branch,
         },
         membership: activeMembership,
-        memberships: member.memberships,
-        checkIns: member.checkIns,
+        memberships,
+        checkIns: member.checkIns ?? [],
         payments,
-        workoutPlans: member.workoutPlans,
+        workoutPlans: member.workoutPlans ?? [],
         trainers,
         exercises,
     };
@@ -128,17 +133,22 @@ async function loadPortalData(memberId) {
 exports.memberPortalRoutes.get("/", async (req, res) => {
     try {
         const user = await (0, authorization_1.requireRole)(req, "MEMBER");
+        const allowedSections = new Set(["overview", "membership", "profile", "trainer", "notifications", "check-ins", "payments", "ai-workout", "schedule", "exercises"]);
+        const requestedSection = String(req.query.section ?? "overview");
+        const section = allowedSections.has(requestedSection) ? requestedSection : "overview";
         const member = await resolveMember(user.id);
         if (!member)
             return res.status(404).json({ message: "Tài khoản chưa được liên kết với hồ sơ hội viên." });
-        const data = await loadPortalData(member.id);
+        const data = await loadPortalData(member.id, section);
         if (!data)
             return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
-        const notifications = await prisma_1.prisma.notification.findMany({
+        // Trang tổng quan hiển thị số thông báo chưa đọc, vì vậy cũng cần tải
+        // danh sách thông báo ở section overview.
+        const notifications = ["overview", "notifications"].includes(section) ? await prisma_1.prisma.notification.findMany({
             where: { userId: user.id, type: { not: "AUDIT" } },
             orderBy: { createdAt: "desc" },
             take: 20,
-        });
+        }) : [];
         data.notifications = notifications;
         return res.json({ data });
     }

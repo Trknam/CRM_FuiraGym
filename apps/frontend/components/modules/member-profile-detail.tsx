@@ -33,7 +33,7 @@ function statusText(value: unknown, labels: Record<string, string>) {
 function tone(value: unknown) {
     const status = String(value ?? "").toUpperCase();
     if (["PAID", "ĐÃ THANH TOÁN", "VALID", "HỢP LỆ", "ACTIVE", "ĐANG HOẠT ĐỘNG"].includes(status)) return "badge badge-success";
-    if (["PENDING", "CHỜ THANH TOÁN", "CHỜ XÁC NHẬN"].includes(status)) return "badge badge-warning";
+    if (["PENDING", "CHỜ THANH TOÁN", "CHỜ XÁC NHẬN", "CHỜ KÍCH HOẠT"].includes(status)) return "badge badge-warning";
     if (["CANCELLED", "ĐÃ HỦY", "REJECTED", "TỪ CHỐI", "EXPIRED", "HẾT HẠN", "BLOCKED", "BỊ KHÓA", "LOCKED", "SUSPENDED"].includes(status)) return "badge badge-danger";
     if (["INACTIVE", "TẠM NGHỈ"].includes(status)) return "badge badge-warning";
     return "badge badge-neutral";
@@ -43,6 +43,16 @@ const paymentLabels = { PAID: "Đã thanh toán", PENDING: "Chờ thanh toán", 
 const checkInLabels = { VALID: "Hợp lệ", REJECTED: "Từ chối" };
 const membershipLabels = { ACTIVE: "Đang hoạt động", EXPIRED: "Hết hạn", CANCELLED: "Đã hủy" };
 const approvalLabels = { ACTIVE: "Đã phê duyệt", PENDING: "Chờ phê duyệt", REJECTED: "Đã từ chối" };
+
+function membershipStatus(item: Row) {
+    if (item.note === "PAYMENT_PENDING" || item.note === "MANUAL_ACTIVATION_REQUIRED") return item.note === "PAYMENT_PENDING" ? "Chờ thanh toán" : "Chờ kích hoạt";
+    if (String(item.note ?? "").startsWith("PAYMENT_EXCEPTION:MANUAL:")) return statusText(item.status, membershipLabels);
+    if (item.status === "ACTIVE" && Array.isArray(item.payments) && item.payments.length > 0) {
+        const paidTotal = item.payments.filter((payment: Row) => payment.status === "PAID").reduce((sum: number, payment: Row) => sum + Number(payment.amount ?? 0), 0);
+        if (Number(item.price ?? 0) <= 0 || paidTotal < Number(item.price ?? 0)) return "Chờ thanh toán";
+    }
+    return statusText(item.status, membershipLabels);
+}
 
 function Empty({ children }: { children: string }) {
     return <p className="px-5 py-8 text-center text-sm text-[var(--muted)]">{children}</p>;
@@ -110,7 +120,7 @@ export function MemberProfileDetail({
                                         <td className="px-5 py-4">{date(item.startDate)}</td>
                                         <td className="px-5 py-4">{date(item.endDate)}</td>
                                         <td className="px-5 py-4">{money(item.price)}</td>
-                                        <td className="px-5 py-4"><span className={tone(item.status)}>{statusText(item.status, membershipLabels)}</span></td>
+                                        <td className="px-5 py-4"><span className={tone(membershipStatus(item))}>{membershipStatus(item)}</span></td>
                                     </tr>
                                 ))}
                             </tbody>

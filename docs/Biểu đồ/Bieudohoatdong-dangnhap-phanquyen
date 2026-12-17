@@ -1,29 +1,40 @@
 @startuml
 !theme plain
-skinparam dpi 200
+skinparam dpi 150
 skinparam defaultFontName Arial
-skinparam defaultFontSize 18
-skinparam activityFontSize 18
-skinparam activityDiamondFontSize 17
-skinparam swimlaneTitleFontSize 19
-skinparam titleFontSize 22
-skinparam padding 12
-skinparam ArrowThickness 1.5
+skinparam defaultFontStyle bold
+skinparam defaultFontSize 22
+skinparam activityFontSize 22
+skinparam activityFontStyle bold
+skinparam activityDiamondFontSize 21
+skinparam activityDiamondFontStyle bold
+skinparam swimlaneTitleFontSize 23
+skinparam swimlaneTitleFontStyle bold
+skinparam titleFontSize 25
+skinparam titleFontStyle bold
+skinparam activityBorderThickness 2
+skinparam activityDiamondBorderThickness 2
+skinparam partitionBorderThickness 2
+skinparam ArrowThickness 2
+skinparam padding 4
+skinparam nodesep 8
+skinparam ranksep 10
 skinparam shadowing false
 title Biểu đồ hoạt động Hybrid - Đăng nhập và phân quyền
 
 |Người dùng|
 start
 :Truy cập website;
-:Nhập email hoặc số điện thoại và mật khẩu;
+repeat
+:Nhập email/số điện thoại và mật khẩu;
 :Chọn Đăng nhập;
 
 |Hệ thống|
-:Kiểm tra thông tin tài khoản;
+:Kiểm tra thông tin đăng nhập;
 if (Thông tin hợp lệ?) then (Có)
-  :Kiểm tra tài khoản đã được duyệt và đang hoạt động;
+  :Kiểm tra tài khoản đã duyệt và đang hoạt động;
   if (Tài khoản được phép sử dụng?) then (Có)
-    :Xác định vai trò người dùng;
+    :Xác định vai trò;
     if (Admin?) then (Có)
       :Hiển thị giao diện Admin;
     elseif (Staff?) then (Có)
@@ -32,16 +43,19 @@ if (Thông tin hợp lệ?) then (Có)
       :Kiểm tra hồ sơ hội viên liên kết;
       :Hiển thị giao diện Hội viên;
     endif
-    :Ghi nhận hoạt động đăng nhập;
+    :Ghi nhận đăng nhập;
     stop
   else (Không)
-    :Thông báo tài khoản không khả dụng;
+    :Thông báo tài khoản chưa được duyệt 
+    hoặc đã khóa;
   endif
 else (Không)
-  :Thông báo lỗi đăng nhập;
+  :Thông báo email
+  số điện thoại hoặc 
+  mật khẩu không đúng;
 endif
 
 |Người dùng|
-:Nhập lại thông tin;
+repeat while (Đăng nhập lại?) is (Có) not (Không)
 stop
 @enduml

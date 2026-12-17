@@ -1,70 +1,98 @@
 @startuml
 !theme plain
+title Sequence - Gia hạn gói tập qua liên kết công khai
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
 
 actor "Hội viên" as Member
-actor "Staff" as Staff
-boundary "Giao diện Hội viên" as MemberUI
-boundary "Giao diện Staff" as StaffUI
-control "MembershipController" as MembershipCtrl
-control "TransactionController" as TransactionCtrl
-entity "Gói tập" as Package
-entity "Giao dịch" as Transaction
-database "Cơ sở dữ liệu" as DB
+actor "Admin / Staff" as Staff
+boundary "Trang gia hạn công khai" as PublicUI
+boundary "Giao diện thanh toán quản lý" as StaffUI
+control "Public Renewal Routes" as Renewal
+control "Renewal Token Service" as Token
+control "Payments Routes" as Payments
+control "SePay Reconciliation" as SePay
+entity "Membership" as Membership
+entity "Payment" as Payment
+database "PostgreSQL" as DB
+participant "SePay / Ngân hàng" as Bank
 
-Member -> MemberUI: Xem gói tập
-MemberUI -> MembershipCtrl: Yêu cầu thông tin gói
-MembershipCtrl -> Package: Truy vấn gói
-Package -> DB: Lấy thông tin gói
-DB --> Package: Thông tin gói
-Package --> MembershipCtrl: Thông tin gói
-MembershipCtrl --> MemberUI: Trả thông tin
-MemberUI --> Member: Hiển thị gói tập
+Member -> PublicUI: Mở liên kết gia hạn từ email
+PublicUI -> Renewal: POST /api/public/renewal/:membershipId (token, action=renew)
+Renewal -> Token: Xác minh token gắn với Membership
+Token --> Renewal: Token hợp lệ / không hợp lệ
+Renewal -> DB: Lấy Membership, Member và Package
+DB --> Renewal: Thông tin gói và ngày hết hạn
 
-Member -> MemberUI: Gửi yêu cầu gia hạn
-MemberUI -> MembershipCtrl: Gửi yêu cầu gia hạn
-MembershipCtrl -> DB: Lưu yêu cầu
-DB --> MembershipCtrl: Lưu thành công
-MembershipCtrl --> MemberUI: Yêu cầu đã được ghi nhận
-MemberUI --> Member: Thông báo kết quả
+alt Token sai / hết hạn hoặc Membership đã thay đổi
+    Renewal --> PublicUI: 400 / 404 - Liên kết không hợp lệ
+    PublicUI --> Member: Hiển thị hướng dẫn liên hệ trung tâm
+else Liên kết hợp lệ
+    Renewal -> DB: Hủy yêu cầu gia hạn PENDING cũ
+    Renewal -> DB: Tạo Payment BANK_TRANSFER PENDING, mã SePay và expiresAt = hiện tại + 7 phút
+    Renewal -> SePay: Kiểm tra tài khoản nhận tiền
+    SePay -> Bank: Xác minh thông tin tài khoản
+    Bank --> SePay: Kết quả xác minh
+    SePay --> Renewal: Tài khoản nhận tiền hợp lệ
+    Renewal --> PublicUI: QR VietQR + số tiền + nội dung chuyển khoản
+    PublicUI --> Member: Hiển thị hướng dẫn thanh toán
 
-Staff -> StaffUI: Xem yêu cầu gia hạn
-StaffUI -> MembershipCtrl: Yêu cầu danh sách
-MembershipCtrl -> DB: Truy vấn yêu cầu
-DB --> MembershipCtrl: Danh sách yêu cầu
-MembershipCtrl --> StaffUI: Trả danh sách
-StaffUI --> Staff: Hiển thị yêu cầu
+    Member -> Bank: Chuyển khoản theo QR
+    Member -> PublicUI: Chọn Tôi đã thanh toán
+    PublicUI -> Renewal: POST /api/public/renewal/:membershipId/payment (paymentId, token)
+    Renewal -> Token: Xác minh token
+    Token --> Renewal: Token hợp lệ
+    Renewal -> DB: Kiểm tra Payment còn PENDING, chưa hết hạn và đúng Membership
+    DB --> Renewal: Giao dịch hợp lệ
+    Renewal -> DB: Ghi MEMBER_REPORTED_PAID và tạo thông báo cho Admin
+    DB --> Renewal: Đã ghi nhận
+    Renewal --> PublicUI: 202 - Chờ nhân viên xác minh
+    PublicUI --> Member: Thông báo chưa gia hạn
 
-Staff -> StaffUI: Chọn yêu cầu gia hạn
-StaffUI -> TransactionCtrl: Tạo giao dịch gia hạn
-TransactionCtrl -> Transaction: Tạo giao dịch
-Transaction -> DB: Lưu giao dịch
-DB --> Transaction: Tạo thành công
-Transaction --> TransactionCtrl: Giao dịch
-
-TransactionCtrl --> StaffUI: Hiển thị giao dịch
-StaffUI --> Staff: Hiển thị thông tin thanh toán
-
-Staff -> StaffUI: Xác nhận thanh toán
-StaffUI -> TransactionCtrl: Cập nhật thanh toán
-
-alt Thanh toán thành công
-    TransactionCtrl -> Transaction: Cập nhật trạng thái
-    Transaction -> DB: Lưu trạng thái
-
-    TransactionCtrl -> Package: Cập nhật thời hạn
-    Package -> DB: Lưu thời hạn mới
-    DB --> Package: Cập nhật thành công
-
-    TransactionCtrl --> StaffUI: Gia hạn thành công
-    StaffUI --> Staff: Hiển thị kết quả
-
-    TransactionCtrl --> MemberUI: Gửi thông báo gia hạn
-    MemberUI --> Member: Hiển thị thông báo
-
-else Thanh toán chưa hoàn tất
-    TransactionCtrl --> StaffUI: Thanh toán chưa hoàn tất
-    StaffUI --> Staff: Hiển thị trạng thái
+    Staff -> StaffUI: Mở giao dịch gia hạn chờ xác nhận
+    StaffUI -> Payments: POST /api/payments/:id/confirm
+    Payments -> SePay: Đối soát mã, số tiền, tài khoản và thời điểm giao dịch
+    SePay -> Bank: Tra cứu giao dịch tiền vào
+    Bank --> SePay: Kết quả giao dịch
+    alt Giao dịch khớp và hợp lệ
+        SePay -> DB: Transaction: Payment=PAID và cập nhật Membership ACTIVE, ngày hết hạn mới
+        DB --> SePay: Đã xác nhận
+        SePay --> Payments: Thành công
+        Payments --> StaffUI: Xác nhận gia hạn thành công
+        StaffUI --> Staff: Hiển thị ngày hết hạn mới
+    else Chưa khớp / quá hạn / cần rà soát
+        SePay --> Payments: PENDING / EXPIRED / cần kiểm tra
+        Payments --> StaffUI: Không tự động gia hạn
+        StaffUI --> Staff: Yêu cầu kiểm tra chứng từ
+    end
 end
 
+note over PublicUI,Bank
+Nút "Tôi đã thanh toán" chỉ ghi MEMBER_REPORTED_PAID,
+không tự chuyển Payment sang PAID và không gia hạn.
+Backend đối soát SePay khi nhân viên xác nhận;
+webhook ngân hàng thật vẫn là phần tích hợp dự kiến.
+end note
 @enduml

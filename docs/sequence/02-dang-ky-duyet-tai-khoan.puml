@@ -1,36 +1,55 @@
 @startuml
+title Sequence - Đăng ký tài khoản Hội viên
 !theme plain
-title Sequence - Đăng ký và quản trị viên phê duyệt tài khoản
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 22
+skinparam sequenceTitleFontSize 27
+skinparam sequenceActorFontSize 24
+skinparam sequenceParticipantFontSize 24
+skinparam sequenceMessageFontSize 22
+skinparam sequenceGroupFontSize 22
+skinparam sequenceNoteFontSize 21
+skinparam sequenceReferenceFontSize 21
+<style>
+participant {
+  Padding 12
+}
+</style>
+skinparam BoxPadding 8
+skinparam Padding 6
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 100
+
 
 actor "Người đăng ký" as Applicant
 boundary "FuiraGym Web" as FE
-control "Auth Controller" as Auth
+control "Auth Routes" as Auth
 database "PostgreSQL" as DB
-queue "Notification" as Notify
-actor "Quản trị viên" as Admin
-entity "User" as User
+entity "AuditLog" as Audit
 
-Applicant -> FE : Nhập họ tên + email/SĐT + mật khẩu + xác nhận
-FE -> Auth : POST /api/auth/register
-Auth -> Auth : validateRegister()
-Auth -> DB : Kiểm tra email/SĐT trùng
-DB --> Auth : Không trùng
-Auth -> DB : Tạo User STAFF/PENDING\nisActive=false
-Auth -> DB : Ghi AuditLog đăng ký
-Auth -> DB : Tạo UserBranch cơ sở mặc định
-Auth -> Notify : Tạo thông báo ACCOUNT_APPROVAL
-Notify --> Admin : Có tài khoản chờ duyệt
-Auth --> FE : 201 - Đang chờ phê duyệt
-FE --> Applicant : Thông báo chờ duyệt
+Applicant -> FE: Nhập họ tên, email / SĐT,\nmật khẩu và xác nhận mật khẩu
+FE -> Auth: POST /api/auth/register
+Auth -> Auth: validateRegister()
+Auth -> DB: Kiểm tra email / SĐT trùng
+DB --> Auth: Kết quả kiểm tra
 
-Admin -> FE : Mở Quản lý tài khoản
-FE -> DB : GET /api/users
-DB --> FE : Danh sách PENDING
-Admin -> FE : Duyệt tài khoản
-FE -> Auth : PATCH /api/users
-Auth -> DB : approvalStatus=ACTIVE\nisActive=true
-Auth -> DB : Ghi AuditLog "đã duyệt tài khoản"
-Auth --> FE : Tài khoản ACTIVE
-FE --> Admin : Cập nhật trạng thái
+alt Dữ liệu không hợp lệ hoặc thông tin đã tồn tại
+    Auth --> FE: 400 / 409 - Từ chối đăng ký
+    FE --> Applicant: Hiển thị lỗi
+else Dữ liệu hợp lệ
+    Auth -> DB: Transaction: tạo Member mới
+    Auth -> DB: Tạo User role=MEMBER,\napprovalStatus=PENDING,\nisActive=false
+    Auth -> DB: Liên kết User với Member
+    DB --> Auth: Tạo hồ sơ và tài khoản thành công
+    Auth -> DB: Tạo thông báo chờ duyệt cho Admin
+    Auth -> Audit: Ghi AuditLog đăng ký\n(best-effort)
+    Auth --> FE: 201 - Tài khoản chờ phê duyệt
+    FE --> Applicant: Thông báo chờ Admin duyệt
+end
 @enduml

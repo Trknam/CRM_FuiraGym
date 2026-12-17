@@ -1,52 +1,80 @@
 @startuml
 !theme plain
+title Sequence - Đăng nhập và xác thực tài khoản
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
 
-actor "Admin" as Admin
-boundary "Giao diện quản lý tài khoản" as AccountUI
-control "AccountController" as AccountCtrl
-entity "Tài khoản" as Account
-entity "Nhân viên" as StaffEntity
-database "Cơ sở dữ liệu" as DB
+actor "Người dùng" as UserActor
+boundary "Giao diện đăng nhập" as LoginUI
+control "Auth Routes" as Auth
+control "Session Service" as Session
+database "PostgreSQL" as DB
 
-Admin -> AccountUI: Mở quản lý tài khoản
-AccountUI -> AccountCtrl: Yêu cầu danh sách tài khoản
-AccountCtrl -> DB: Truy vấn tài khoản
-DB --> AccountCtrl: Danh sách tài khoản
-AccountCtrl --> AccountUI: Trả danh sách
-AccountUI --> Admin: Hiển thị danh sách
+UserActor -> LoginUI: Nhập email / số điện thoại và mật khẩu
+UserActor -> LoginUI: Chọn Đăng nhập
+LoginUI -> Auth: POST /api/auth/login (identifier, password)
+Auth -> Auth: Kiểm tra dữ liệu bắt buộc
+alt Thiếu thông tin
+    Auth --> LoginUI: 400 - Yêu cầu nhập đầy đủ thông tin
+    LoginUI --> UserActor: Hiển thị lỗi
+else Đủ thông tin
+    Auth -> DB: Tìm tài khoản theo email hoặc SĐT
+    DB --> Auth: Thông tin tài khoản
 
-Admin -> AccountUI: Chọn tài khoản cần xử lý
-
-alt Duyệt tài khoản
-    Admin -> AccountUI: Chọn Duyệt tài khoản
-    AccountUI -> AccountCtrl: Gửi yêu cầu duyệt
-    AccountCtrl -> Account: Cập nhật trạng thái
-    Account -> DB: Lưu trạng thái tài khoản
-    DB --> Account: Cập nhật thành công
-    Account --> AccountCtrl: Kết quả
-    AccountCtrl --> AccountUI: Duyệt thành công
-    AccountUI --> Admin: Hiển thị kết quả
-
-else Phân quyền
-    Admin -> AccountUI: Chọn Phân quyền
-    AccountUI -> AccountCtrl: Gửi quyền mới
-    AccountCtrl -> Account: Cập nhật vai trò / quyền
-    Account -> DB: Lưu quyền
-    DB --> Account: Cập nhật thành công
-    Account --> AccountCtrl: Kết quả
-    AccountCtrl --> AccountUI: Phân quyền thành công
-    AccountUI --> Admin: Hiển thị kết quả
-
-else Khóa / mở khóa
-    Admin -> AccountUI: Chọn Khóa / mở khóa
-    AccountUI -> AccountCtrl: Gửi yêu cầu thay đổi trạng thái
-    AccountCtrl -> Account: Cập nhật trạng thái
-    Account -> DB: Lưu trạng thái
-    DB --> Account: Cập nhật thành công
-    Account --> AccountCtrl: Kết quả
-    AccountCtrl --> AccountUI: Cập nhật thành công
-    AccountUI --> Admin: Hiển thị kết quả
+    alt Không tìm thấy hoặc mật khẩu sai
+        Auth --> LoginUI: 401 - Thông tin đăng nhập không chính xác
+        LoginUI --> UserActor: Hiển thị lỗi
+    else Thông tin xác thực đúng
+        alt Tài khoản đang chờ duyệt
+            Auth --> LoginUI: 403 - Tài khoản đang chờ phê duyệt
+            LoginUI --> UserActor: Hiển thị thông báo
+        else Tài khoản bị từ chối
+            Auth --> LoginUI: 403 - Tài khoản đã bị từ chối
+            LoginUI --> UserActor: Hiển thị thông báo
+        else Tài khoản bị khóa
+            Auth --> LoginUI: 403 - Tài khoản đã bị khóa
+            LoginUI --> UserActor: Hiển thị thông báo
+        else Tài khoản được phép đăng nhập
+            Auth -> Session: Tạo phiên đăng nhập
+            Session -> DB: Lưu session
+            DB --> Session: Session ID
+            Session --> Auth: Tạo session thành công
+            Auth --> LoginUI: Thông tin người dùng + vai trò + quyền
+            LoginUI --> UserActor: Điều hướng giao diện theo vai trò
+        end
+    end
 end
 
+opt Người dùng đăng xuất
+    UserActor -> LoginUI: Chọn Đăng xuất
+    LoginUI -> Auth: POST /api/auth/logout
+    Auth -> Session: Hủy session
+    Session -> DB: Xóa / vô hiệu session
+    DB --> Session: Thành công
+    Session --> Auth: Đã đăng xuất
+    Auth --> LoginUI: Xóa cookie phiên
+    LoginUI --> UserActor: Trở về màn hình đăng nhập
+end
 @enduml

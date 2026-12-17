@@ -49,7 +49,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 const data = await response.json();
                 if (!cancelled && data?.user) {
                     setUser(data.user);
-                    if (data.user.role === "MEMBER" && pathname !== "/member") {
+                    // Hội viên được phép truy cập các trang con trong khu vực /member.
+                    // Chỉ AppShell mới điều hướng họ khỏi khu vực dành cho Admin/Staff.
+                    if (
+                        data.user.role === "MEMBER" &&
+                        pathname !== "/member" &&
+                        !pathname.startsWith("/member/")
+                    ) {
                         router.replace("/member");
                     }
                 }

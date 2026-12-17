@@ -1,63 +1,107 @@
 @startuml
 !theme plain
+title Sequence - Tạo và xem giáo án tập luyện bằng AI
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
 
-actor "Hội viên" as Member
+actor "Admin / Staff / Hội viên" as User
 boundary "Giao diện AI Workout" as AIUI
-control "AIWorkoutController" as AICtrl
-control "AI Engine" as AI
-entity "Bài tập" as Exercise
-entity "Kế hoạch tập luyện" as Plan
-database "Cơ sở dữ liệu" as DB
+control "Workouts Routes" as Workout
+control "Rule Engine" as Rules
+control "Vector Search" as Vector
+control "Embedding Service" as Embedding
+control "AI Provider (Gemini / Ollama)" as AI
+entity "Exercise Catalog" as Exercise
+entity "WorkoutPlan / WorkoutDay / WorkoutExercise" as Plan
+database "PostgreSQL + pgvector" as DB
 
-Member -> AIUI: Mở AI Workout
-Member -> AIUI: Nhập mục tiêu và nhu cầu tập luyện
-Member -> AIUI: Nhập thông tin liên quan
+User -> AIUI: Chọn hội viên, mục tiêu, trình độ, buổi/tuần, thời lượng, thiết bị, sở thích và hạn chế
+AIUI -> Workout: POST /api/workouts
+Workout -> Workout: Kiểm tra dữ liệu và phạm vi hội viên
+alt Thiếu hội viên / mục tiêu hoặc thông số ngoài giới hạn
+    Workout --> AIUI: 400 - Dữ liệu không hợp lệ
+    AIUI --> User: Hiển thị yêu cầu điều chỉnh
+else Dữ liệu hợp lệ
+    Workout -> DB: Lấy hồ sơ hội viên và kho bài tập ACTIVE
+    DB --> Workout: Dữ liệu hội viên + danh sách bài tập
+    Workout -> Rules: Lọc bài theo mục tiêu, trình độ, thiết bị, hạn chế và sở thích
+    Rules --> Workout: Danh sách bài tập an toàn, phù hợp
 
-AIUI -> AICtrl: Gửi dữ liệu đầu vào
-AICtrl -> AICtrl: Kiểm tra dữ liệu
+    alt Có dưới 4 bài phù hợp
+        Workout --> AIUI: 422 - Không đủ bài tập phù hợp
+        AIUI --> User: Yêu cầu điều chỉnh tiêu chí
+    else Có đủ bài tập
+        opt Embedding và pgvector khả dụng
+            Workout -> Vector: Xếp hạng các ứng viên đã qua lọc
+            Vector -> Embedding: Tạo embedding cho truy vấn và bài tập
+            Embedding --> Vector: Vector embedding
+            Vector -> DB: Truy vấn cosine similarity
+            DB --> Vector: Điểm tương đồng
+            Vector --> Workout: Danh sách xếp hạng
+        end
+        note right of Vector
+        Nếu embedding / pgvector không khả dụng,
+        hệ thống tiếp tục dùng thứ tự Rule Engine.
+        end note
 
-alt Dữ liệu hợp lệ
+        Workout -> AI: Gửi prompt + tối đa 32 bài phù hợp
+        AI -> AI: Sinh cấu trúc giáo án
+        AI --> Workout: JSON kế hoạch
+        Workout -> Workout: Chuẩn hóa và kiểm tra bài tập, số buổi, cấu trúc kế hoạch
 
-    AICtrl -> Exercise: Yêu cầu danh sách bài tập phù hợp
-    Exercise -> DB: Truy vấn bài tập
-    DB --> Exercise: Danh sách bài tập
-    Exercise --> AICtrl: Danh sách bài tập
+        alt Kế hoạch lần đầu chưa hợp lệ
+            Workout -> AI: Gửi prompt kèm lý do cần hiệu chỉnh
+            AI --> Workout: JSON kế hoạch hiệu chỉnh
+            Workout -> Workout: Kiểm tra kết quả lần 2
+        end
 
-    AICtrl -> AI: Gửi nhu cầu + dữ liệu bài tập
-    AI -> AI: Phân tích nhu cầu
-    AI -> AI: Đề xuất bài tập
-    AI -> AI: Xây dựng kế hoạch tập luyện
-    AI --> AICtrl: Kế hoạch đề xuất
-
-    AICtrl --> AIUI: Trả kết quả
-    AIUI --> Member: Hiển thị kế hoạch
-
-    opt Hội viên lưu kế hoạch
-        Member -> AIUI: Chọn Lưu kế hoạch
-        AIUI -> AICtrl: Gửi yêu cầu lưu
-        AICtrl -> Plan: Tạo kế hoạch
-        Plan -> DB: Lưu kế hoạch
-        DB --> Plan: Lưu thành công
-        Plan --> AICtrl: Kết quả
-        AICtrl --> AIUI: Lưu thành công
-        AIUI --> Member: Hiển thị thông báo
+        alt Không tạo được kế hoạch hợp lệ sau tối đa 2 lần
+            Workout --> AIUI: 502 / 503 / 504 - AI lỗi hoặc quá thời gian
+            AIUI --> User: Thông báo thử lại, chưa lưu giáo án
+        else Kế hoạch hợp lệ
+            Workout -> DB: Transaction: tạo WorkoutPlan
+            Workout -> DB: Tạo WorkoutDay theo từng ngày
+            Workout -> DB: Tạo WorkoutExercise cho từng bài
+            DB --> Workout: Giáo án đã lưu
+            Workout -> DB: Ghi AuditLog (best-effort)
+            Workout --> AIUI: 201 - Giáo án + tóm tắt + lưu ý an toàn
+            AIUI --> User: Hiển thị giáo án đã tạo
+        end
     end
-
-    opt Hội viên in lịch tập
-        Member -> AIUI: Chọn In lịch tập
-        AIUI -> AICtrl: Yêu cầu xuất lịch
-        AICtrl -> Plan: Lấy kế hoạch
-        Plan -> DB: Truy vấn kế hoạch
-        DB --> Plan: Dữ liệu kế hoạch
-        Plan --> AICtrl: Kế hoạch
-        AICtrl --> AIUI: Dữ liệu lịch tập
-        AIUI --> Member: Xuất / in lịch tập
-    end
-
-else Dữ liệu không hợp lệ
-    AICtrl --> AIUI: Thông báo dữ liệu chưa đầy đủ
-    AIUI --> Member: Yêu cầu nhập lại
 end
 
+opt Xem danh sách / lịch sử giáo án
+    User -> AIUI: Mở giáo án đã lưu
+    AIUI -> Workout: GET /api/workouts
+    Workout -> DB: Lấy tối đa 20 giáo án và các ngày / bài tập liên quan
+    DB --> Workout: Danh sách giáo án
+    Workout --> AIUI: Trả giáo án theo quyền truy cập
+    AIUI --> User: Hiển thị lịch tập
+    opt In giáo án
+        User -> AIUI: Chọn In
+        AIUI --> User: Mở nội dung giáo án để in
+    end
+end
 @enduml

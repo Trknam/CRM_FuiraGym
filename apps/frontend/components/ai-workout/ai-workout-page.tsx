@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { History, Plus, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, History, Plus, Search, ShieldCheck, Sparkles } from "lucide-react";
 import { PageTitle } from "@/components/ui/page-title";
 import { WorkoutInputForm } from "@/components/ai-workout/workout-input-form";
 import { WorkoutPreview } from "@/components/ai-workout/workout-preview";
@@ -10,6 +10,7 @@ export function AIWorkoutPage() {
     const [result, setResult] = useState<any>(null);
     const [error, setError] = useState("");
     const [loadingHistory, setLoadingHistory] = useState(true);
+    const [formCollapsed, setFormCollapsed] = useState(false);
     const onError = useCallback((message: string) => setError(message), []);
 
     useEffect(() => {
@@ -37,6 +38,7 @@ export function AIWorkoutPage() {
     const reset = () => {
         setResult(null);
         setError("");
+        setFormCollapsed(false);
     };
     const retrieval = result?.retrieval;
 
@@ -74,16 +76,26 @@ export function AIWorkoutPage() {
                     ) : null}
                 </div>
 
-                <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
-                    <div className="print:hidden">
+                <div className={`grid gap-6 ${formCollapsed ? "grid-cols-1" : "xl:grid-cols-[420px_1fr]"}`}>
+                    <div className="min-w-0 print:hidden">
+                        <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-[#e8ebf2] bg-white px-4 py-3">
+                            <span className="text-sm font-semibold text-[#172033]">Thông tin tạo giáo án</span>
+                            <button type="button" onClick={() => setFormCollapsed((value) => !value)} aria-expanded={!formCollapsed} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#635bff]">
+                                {formCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+                                {formCollapsed ? "Mở biểu mẫu" : "Thu gọn biểu mẫu"}
+                            </button>
+                        </div>
+                    </div>
+                    {!formCollapsed && <div className="print:hidden">
                         <WorkoutInputForm
                             onGenerated={(value) => {
                                 setError("");
                                 setResult(value);
+                                setFormCollapsed(true);
                             }}
                             onError={onError}
                         />
-                    </div>
+                    </div>}
                     <section className="card p-5 print:border-0 print:p-0 print:shadow-none">
                         {error ? (
                             <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">

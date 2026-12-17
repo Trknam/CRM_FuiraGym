@@ -1,6 +1,7 @@
 import { prisma } from "../db/prisma";
 import { env } from "../config/env";
 import { randomBytes } from "node:crypto";
+import { hasExactMembershipPayment, isPendingPurchaseMembership } from "./membership-eligibility";
 
 type SePayTransaction = {
   id: string;
@@ -456,6 +457,29 @@ async function reconcileSePayPaymentInternal(paymentId: string, branchIds: strin
       data: { status: "PAID", paidAt: new Date(), note: (current.note ?? "") + metadata },
     });
     if (claim.count !== 1) throw Object.assign(new Error("Giao dịch vừa được xử lý ở một yêu cầu khác. Hãy tải lại."), { status: 409 });
+
+    if (isPendingPurchaseMembership(current.membership)) {
+      if (!hasExactMembershipPayment(Number(current.membership!.price), Number(current.amount))) {
+        throw Object.assign(new Error("Số tiền SePay không khớp toàn bộ giá gói tập. Không thể kích hoạt gói."), { status: 409 });
+      }
+      const now = new Date();
+      const activated = await tx.membership.updateMany({
+        where: {
+          id: current.membership!.id,
+          memberId: current.memberId,
+          status: "CANCELLED",
+          note: "PAYMENT_PENDING",
+        },
+        data: {
+          status: current.membership!.endDate < now ? "EXPIRED" : "ACTIVE",
+          note: "PAYMENT_CONFIRMED:" + current.id,
+          renewalReminderSentAt: null,
+        },
+      });
+      if (activated.count !== 1) {
+        throw Object.assign(new Error("Gói tập đã thay đổi trước khi xác nhận SePay. Vui lòng kiểm tra lại."), { status: 409 });
+      }
+    }
 
     if (current.note?.startsWith("RENEWAL:") && current.membership) {
       const now = new Date();

@@ -371,6 +371,74 @@ testCase("Member Portal GET resolves each account only to its own linked member 
   assert.deepEqual(lookups, ["member-a", "member-a", "member-b", "member-b"]);
 });
 
+testCase("Member Portal loads only the data required by the requested section", async (t) => {
+  mockTwoMemberAccounts(t);
+  const sectionQueries: Array<{ section: string; include: any }> = [];
+  const makeMember = () => ({
+    id: "member-a",
+    memberCode: "MEMBER-A",
+    qrCode: "member-qr",
+    fullName: "Member A",
+    phone: "0900000001",
+    email: "member-a@example.com",
+    dateOfBirth: null,
+    address: null,
+    status: "ACTIVE",
+    joinedAt: new Date("2026-01-01T00:00:00.000Z"),
+    branchId,
+    branch: { id: branchId, name: "Main", phone: null, email: null, address: null },
+    memberships: [],
+    checkIns: [],
+    payments: [],
+    workoutPlans: [],
+  });
+  let currentSection = "overview";
+  const notificationSections: string[] = [];
+  stub(t, prisma.member, "findUnique", async ({ include }: any) => {
+    if (include) sectionQueries.push({ section: currentSection, include });
+    return makeMember();
+  });
+  stub(t, prisma.trainer, "findMany", async () => []);
+  stub(t, prisma.exercise, "findMany", async () => []);
+  stub(t, prisma.notification, "findMany", async () => {
+    notificationSections.push(currentSection);
+    return [];
+  });
+
+  const expected: Record<string, { memberships: boolean; checkIns: boolean; payments: boolean; workoutPlans: boolean }> = {
+    overview: { memberships: true, checkIns: true, payments: false, workoutPlans: false },
+    membership: { memberships: true, checkIns: false, payments: false, workoutPlans: false },
+    profile: { memberships: false, checkIns: false, payments: false, workoutPlans: false },
+    trainer: { memberships: false, checkIns: false, payments: false, workoutPlans: false },
+    notifications: { memberships: false, checkIns: false, payments: false, workoutPlans: false },
+    "check-ins": { memberships: false, checkIns: true, payments: false, workoutPlans: false },
+    payments: { memberships: true, checkIns: false, payments: true, workoutPlans: false },
+    "ai-workout": { memberships: false, checkIns: false, payments: false, workoutPlans: false },
+    schedule: { memberships: false, checkIns: false, payments: false, workoutPlans: true },
+    exercises: { memberships: false, checkIns: false, payments: false, workoutPlans: false },
+  };
+
+  await requestPortalApp(async (url) => {
+    for (const [section, expectedIncludes] of Object.entries(expected)) {
+      currentSection = section;
+      const response = await fetch(`${url}/api/member-portal?section=${encodeURIComponent(section)}`, {
+        headers: { cookie: memberCookie("a") },
+      });
+      assert.equal(response.status, 200, `section=${section}`);
+    }
+  });
+
+  assert.equal(sectionQueries.length, Object.keys(expected).length);
+  for (const { section, include } of sectionQueries) {
+    const expectedIncludes = expected[section];
+    for (const relation of ["memberships", "checkIns", "payments", "workoutPlans"] as const) {
+      assert.equal(include[relation] !== false, expectedIncludes[relation], `${section}.${relation}`);
+    }
+    assert.ok(include.branch, `${section}.branch should remain available for gym contact details`);
+  }
+  assert.deepEqual(notificationSections, ["overview", "notifications"]);
+});
+
 testCase("Member Portal profile PATCH writes only the authenticated member and ignores forged ownership and role fields", async (t) => {
   mockTwoMemberAccounts(t);
   const memberWrites: any[] = [];

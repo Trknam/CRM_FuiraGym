@@ -1,0 +1,104 @@
+@startuml
+!theme plain
+title Sequence - Quản lý kho bài tập và xác minh quyền media
+autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
+
+actor "Admin / Staff" as Staff
+actor "Admin" as Admin
+actor "Hội viên" as Member
+boundary "Giao diện kho bài tập" as ExerciseUI
+boundary "Giao diện quản trị quyền media" as RightsUI
+boundary "Member Portal" as Portal
+control "Exercises Routes" as Exercises
+entity "Exercise" as Exercise
+entity "ExerciseMedia" as Media
+database "PostgreSQL" as DB
+collections "Media Storage" as Storage
+collections "Valkey Cache" as Cache
+control "Activity Service" as Activity
+
+Staff -> ExerciseUI: Tạo bài tập
+ExerciseUI -> Exercises: POST /api/exercises
+Exercises -> Exercises: Kiểm tra tên và nhóm cơ
+alt Dữ liệu hợp lệ
+    Exercises -> Exercise: Tạo bài tập và thông tin hướng dẫn
+    Exercise -> DB: Lưu Exercise
+    DB --> Exercise: Bài tập mới
+    Exercises -> Cache: Xóa cache kho bài tập
+    Exercises -> Activity: Ghi nhận thao tác
+    Exercises --> ExerciseUI: 201 - Bài tập đã tạo
+else Dữ liệu không hợp lệ
+    Exercises --> ExerciseUI: 400 - Thiếu tên hoặc nhóm cơ
+end
+
+opt Tải ảnh / video do trung tâm cung cấp
+    Staff -> ExerciseUI: Chọn tệp và xác nhận quyền sử dụng
+    ExerciseUI -> Exercises: POST /api/exercises/:id/media
+    Exercises -> Exercises: Kiểm tra rightsConfirmed, định dạng, dung lượng và số lượng tệp
+    Exercises -> Storage: Lưu tệp
+    Storage --> Exercises: storageKey
+    Exercises -> Media: Tạo media sourceType=UPLOAD, rightsStatus=DECLARED
+    Media -> DB: Lưu metadata media
+    DB --> Exercises: Media đã lưu
+    Exercises -> Cache: Xóa cache kho bài tập
+    Exercises --> ExerciseUI: Trả danh sách media
+end
+
+opt Thêm media từ nguồn bên ngoài
+    Staff -> ExerciseUI: Nhập URL, nguồn và giấy phép
+    ExerciseUI -> Exercises: POST /api/exercises/:id/media/external
+    Exercises -> Exercises: Kiểm tra URL, loại media, nguồn và giấy phép
+    Exercises -> Media: Tạo media sourceType=EXTERNAL, rightsStatus=UNVERIFIED
+    Media -> DB: Lưu metadata
+    DB --> Exercises: Media chờ xác minh
+    Exercises --> ExerciseUI: Hiển thị trạng thái UNVERIFIED
+
+    Admin -> RightsUI: Mở danh sách media cần xác minh
+    Admin -> RightsUI: Chọn xác minh hoặc từ chối
+    RightsUI -> Exercises: PATCH /api/exercises/:id/media/:mediaId/verification
+    Exercises -> DB: Kiểm tra quyền settings.update
+    Exercises -> Media: Cập nhật VERIFIED hoặc REJECTED
+    Media -> DB: Lưu rightsStatus và verifiedAt
+    DB --> Exercises: Kết quả xác minh
+    Exercises -> Cache: Xóa cache kho bài tập
+    Exercises -> Activity: Ghi nhận xác minh / từ chối
+    Exercises --> RightsUI: Trả trạng thái media
+    RightsUI --> Admin: Hiển thị kết quả
+end
+
+Member -> Portal: Mở kho bài tập
+Portal -> Exercises: GET /api/exercises
+Exercises -> DB: Lấy bài tập đang hoạt động và media
+DB --> Exercises: Danh sách bài tập
+Exercises --> Portal: Dữ liệu bài tập và trạng thái media
+Portal --> Member: Hiển thị nội dung được phép sử dụng
+
+note over Staff,Admin
+Admin và Staff quản lý nội dung bài tập.
+Chỉ Admin có quyền settings.update để xác minh
+hoặc từ chối quyền sử dụng media bên ngoài.
+end note
+@enduml

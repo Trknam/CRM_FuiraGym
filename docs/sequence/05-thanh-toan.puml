@@ -1,59 +1,94 @@
 @startuml
 !theme plain
+title Sequence - Tạo và xác nhận thanh toán
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
 
-actor "Staff" as Staff
+actor "Admin / Staff" as Staff
+actor "Hội viên" as Member
 boundary "Giao diện thanh toán" as PaymentUI
-control "PaymentController" as PaymentCtrl
-entity "Giao dịch" as Transaction
-entity "Hội viên" as Member
-database "Cơ sở dữ liệu" as DB
+boundary "Member Portal" as Portal
+control "Payments Routes" as Payments
+control "SePay Reconciliation" as SePayService
+entity "Giao dịch Payment" as Payment
+entity "Membership" as Membership
+database "PostgreSQL" as DB
+participant "SePay / Ngân hàng" as Bank
 
-Staff -> PaymentUI: Chọn giao dịch
-PaymentUI -> PaymentCtrl: Yêu cầu thông tin giao dịch
-PaymentCtrl -> Transaction: Truy vấn giao dịch
-Transaction -> DB: Lấy thông tin giao dịch
-DB --> Transaction: Thông tin giao dịch
-Transaction --> PaymentCtrl: Giao dịch
-PaymentCtrl --> PaymentUI: Hiển thị giao dịch
-PaymentUI --> Staff: Hiển thị thông tin thanh toán
+Staff -> PaymentUI: Chọn hội viên, gói và số tiền
+PaymentUI -> Payments: POST /api/payments
+Payments -> DB: Kiểm tra hội viên và Membership
+DB --> Payments: Dữ liệu hợp lệ
+Payments -> Payment: Tạo Payment status=PENDING
+Payment -> DB: Lưu giao dịch (nếu chuyển khoản: tạo mã SePay)
+DB --> Payment: Payment ID + mã giao dịch
+Payment --> Payments: Thông tin giao dịch
+Payments --> PaymentUI: Trả hóa đơn chờ thanh toán
+PaymentUI --> Staff: Hiển thị hóa đơn
 
-Staff -> PaymentUI: Chọn phương thức thanh toán
-
-alt Tiền mặt
+alt Phương thức tiền mặt
     Staff -> PaymentUI: Xác nhận đã nhận tiền
-    PaymentUI -> PaymentCtrl: Xác nhận thanh toán
+    PaymentUI -> Payments: POST /api/payments/:id/confirm
+    Payments -> DB: Kiểm tra giao dịch còn PENDING
+    Payments -> Payment: Cập nhật PAID + paidAt
+    Payment -> DB: Lưu trạng thái
+    DB --> Payments: Đã thanh toán
+    Payments --> PaymentUI: Xác nhận thành công
+else Phương thức chuyển khoản
+    Member -> Portal: Mở hóa đơn / yêu cầu QR
+    Portal -> Payments: Lấy thông tin QR và mã chuyển khoản
+    Payments --> Portal: QR VietQR + nội dung chuyển khoản
+    Portal --> Member: Hiển thị QR
 
-else Chuyển khoản
-    PaymentCtrl --> PaymentUI: Hiển thị thông tin / QR
-    PaymentUI --> Staff: Hiển thị QR thanh toán
-    Staff -> PaymentUI: Xác nhận đã nhận chuyển khoản
-    PaymentUI -> PaymentCtrl: Xác nhận thanh toán
-
-else Thẻ
-    PaymentCtrl --> PaymentUI: Hiển thị giao diện thanh toán thẻ
-    PaymentUI --> Staff: Nhập thông tin thanh toán
-    Staff -> PaymentUI: Xác nhận thanh toán
-    PaymentUI -> PaymentCtrl: Xác nhận thanh toán
+    Member -> Bank: Thực hiện chuyển khoản theo QR
+    Staff -> PaymentUI: Chọn đối soát / xác nhận giao dịch
+    PaymentUI -> Payments: POST /api/payments/:id/reconcile-sepay hoặc /confirm
+    Payments -> SePayService: Đối soát mã, số tiền, tài khoản nhận và thời điểm
+    SePayService -> Bank: Tra cứu giao dịch tiền vào qua SePay
+    Bank --> SePayService: Dữ liệu giao dịch
+    alt Khớp giao dịch hợp lệ
+        SePayService -> DB: Transaction: chuyển Payment sang PAID
+        opt Đây là giao dịch gia hạn
+            SePayService -> Membership: Tính và cập nhật ngày hết hạn
+            Membership -> DB: Lưu Membership mới
+        end
+        DB --> SePayService: Đã xác nhận
+        SePayService --> Payments: PAID
+        Payments --> PaymentUI: Đối soát thành công
+    else Chưa tìm thấy giao dịch khớp
+        SePayService --> Payments: PENDING / cần kiểm tra thủ công
+        Payments --> PaymentUI: Giữ trạng thái chờ, không tự kích hoạt
+    else Hóa đơn hết hạn hoặc đã thay đổi
+        SePayService --> Payments: EXPIRED / trạng thái xung đột
+        Payments --> PaymentUI: Yêu cầu nhân viên kiểm tra
+    end
 end
 
-PaymentCtrl -> Transaction: Cập nhật trạng thái giao dịch
-Transaction -> DB: Lưu trạng thái
-DB --> Transaction: Kết quả
-
-alt Thanh toán thành công
-    Transaction --> PaymentCtrl: Thanh toán thành công
-    PaymentCtrl -> Member: Cập nhật thông tin thanh toán
-    Member -> DB: Lưu lịch sử thanh toán
-    DB --> Member: Lưu thành công
-
-    PaymentCtrl --> PaymentUI: Thanh toán thành công
-    PaymentUI --> Staff: Hiển thị kết quả
-
-else Thanh toán chưa hoàn tất
-    Transaction --> PaymentCtrl: Thanh toán chưa hoàn tất
-    PaymentCtrl --> PaymentUI: Hiển thị trạng thái
-    PaymentUI --> Staff: Thông báo chưa hoàn tất
-end
-
+Payments --> Staff: Hiển thị trạng thái cuối
+note over PaymentUI,Bank
+CARD có trong danh sách giá trị phương thức thanh toán,
+nhưng chưa có luồng cổng thanh toán thẻ riêng trong backend.
+end note
 @enduml

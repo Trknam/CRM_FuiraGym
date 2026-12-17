@@ -1,61 +1,93 @@
 @startuml
 !theme plain
+title Sequence - Quản lý Lead và hoạt động chăm sóc CRM
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
 
-actor "Staff" as Staff
+actor "Admin / Staff" as Staff
 boundary "Giao diện CRM" as CRMUI
-control "LeadController" as LeadCtrl
-control "CareController" as CareCtrl
+control "Leads Routes" as Leads
+control "CRM Routes" as CRM
 entity "Lead" as Lead
-entity "Lịch sử chăm sóc" as CareHistory
-database "Cơ sở dữ liệu" as DB
+entity "CRM Activity" as Care
+entity "Hội viên" as Member
+database "PostgreSQL" as DB
+collections "Valkey Cache" as Cache
 
-Staff -> CRMUI: Nhập thông tin Lead
-CRMUI -> LeadCtrl: Gửi thông tin Lead
-
-LeadCtrl -> Lead: Kiểm tra thông tin
-Lead -> DB: Kiểm tra dữ liệu
-DB --> Lead: Kết quả
-
-alt Thông tin hợp lệ
-    LeadCtrl -> Lead: Tạo Lead
-    Lead -> DB: Lưu Lead
-    DB --> Lead: Lưu thành công
-    Lead --> LeadCtrl: Kết quả
-    LeadCtrl --> CRMUI: Tạo Lead thành công
-    CRMUI --> Staff: Hiển thị Lead
-
-else Thông tin không hợp lệ
-    LeadCtrl --> CRMUI: Thông tin không hợp lệ
+Staff -> CRMUI: Tạo Lead mới
+CRMUI -> Leads: POST /api/leads
+Leads -> Leads: Kiểm tra họ tên, SĐT, email và lịch follow-up
+Leads -> DB: Kiểm tra SĐT Lead trùng
+DB --> Leads: Kết quả kiểm tra
+alt Dữ liệu không hợp lệ / trùng SĐT
+    Leads --> CRMUI: 400 / 409 - Thông báo lỗi
     CRMUI --> Staff: Hiển thị lỗi
+else Dữ liệu hợp lệ
+    Leads -> Lead: Tạo Lead trạng thái NEW
+    Lead -> DB: Lưu thông tin và người tạo
+    DB --> Lead: Lead đã tạo
+    Leads -> Cache: Xóa cache danh sách Lead
+    Leads --> CRMUI: Trả Lead mới
+    CRMUI --> Staff: Hiển thị Lead
 end
 
-Staff -> CRMUI: Cập nhật trạng thái Lead
-CRMUI -> LeadCtrl: Gửi trạng thái mới
-LeadCtrl -> Lead: Cập nhật trạng thái
-Lead -> DB: Lưu trạng thái
-DB --> Lead: Cập nhật thành công
-
-Staff -> CRMUI: Ghi nhận lịch sử chăm sóc
-CRMUI -> CareCtrl: Gửi nội dung chăm sóc
-CareCtrl -> CareHistory: Tạo lịch sử
-CareHistory -> DB: Lưu lịch sử
-DB --> CareHistory: Lưu thành công
-CareHistory --> CareCtrl: Kết quả
-CareCtrl --> CRMUI: Ghi nhận thành công
+Staff -> CRMUI: Cập nhật trạng thái / lịch follow-up / ghi chú
+CRMUI -> Leads: PATCH /api/leads
+Leads -> DB: Kiểm tra Lead, dữ liệu trùng
+Leads -> Lead: Cập nhật thông tin Lead
+Lead -> DB: Lưu thay đổi và người cập nhật
+DB --> Leads: Kết quả
+Leads -> Cache: Xóa cache Lead
+Leads --> CRMUI: Trả Lead đã cập nhật
 CRMUI --> Staff: Hiển thị kết quả
 
-alt Khách hàng đăng ký
-    Staff -> CRMUI: Chuyển Lead thành hội viên
-    CRMUI -> LeadCtrl: Yêu cầu chuyển đổi
-    LeadCtrl -> Lead: Cập nhật trạng thái chuyển đổi
-    Lead -> DB: Lưu trạng thái
-    DB --> Lead: Cập nhật thành công
-    LeadCtrl --> CRMUI: Chuyển đổi thành công
-    CRMUI --> Staff: Tiếp tục tạo hội viên
-else Chưa đăng ký
-    LeadCtrl --> CRMUI: Tiếp tục chăm sóc
-    CRMUI --> Staff: Hiển thị Lead cần theo dõi
+Staff -> CRMUI: Ghi hoạt động chăm sóc (gọi, nhắn tin, tư vấn, hẹn gặp...)
+CRMUI -> CRM: POST /api/crm
+CRM -> DB: Kiểm tra Lead hoặc Hội viên được chọn
+alt Không tìm thấy đối tượng
+    CRM --> CRMUI: 400 / 404 - Không hợp lệ
+else Đối tượng hợp lệ
+    CRM -> Care: Tạo hoạt động CRM (loại, ghi chú, trạng thái, lịch hẹn)
+    Care -> DB: Lưu lịch sử chăm sóc
+    DB --> Care: Đã lưu
+    CRM -> Cache: Xóa cache CRM
+    CRM --> CRMUI: Trả hoạt động chăm sóc
 end
+CRMUI --> Staff: Hiển thị lịch sử chăm sóc
 
+opt Lead đủ điều kiện chuyển thành Hội viên
+    Staff -> CRMUI: Chọn Chuyển thành Hội viên
+    CRMUI -> Leads: POST /api/leads/:id/convert
+    Leads -> DB: Kiểm tra Lead chưa CONVERTED và SĐT chưa thuộc Hội viên
+    alt Lead hợp lệ
+        Leads -> DB: Transaction: tạo Member ACTIVE và cập nhật Lead=CONVERTED
+        DB --> Leads: Member mới + mã hội viên
+        Leads --> CRMUI: 201 - Thông tin Hội viên mới
+    else Lead đã chuyển đổi / SĐT trùng
+        Leads --> CRMUI: 409 - Không thể chuyển đổi
+    end
+    CRMUI --> Staff: Hiển thị kết quả chuyển đổi
+end
 @enduml

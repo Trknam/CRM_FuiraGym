@@ -1,56 +1,84 @@
 @startuml
 !theme plain
+title Sequence - Tạo mã QR và Check-in Hội viên
 autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
 
-actor "Staff" as Staff
+actor "Admin / Staff" as Staff
 actor "Hội viên" as Member
+boundary "Giao diện quản lý hội viên" as StaffUI
 boundary "Giao diện Check-in" as CheckinUI
-control "CheckinController" as CheckinCtrl
-entity "Hội viên" as MemberEntity
-entity "Gói tập" as Package
-entity "Lịch sử Check-in" as Checkin
-database "Cơ sở dữ liệu" as DB
+control "Checkins Routes" as Checkins
+entity "Member" as MemberEntity
+entity "Membership" as Membership
+entity "CheckIn" as CheckIn
+database "PostgreSQL" as DB
 
-Staff -> CheckinUI: Quét / nhập thông tin hội viên
-CheckinUI -> CheckinCtrl: Gửi yêu cầu check-in
+Staff -> StaffUI: Chọn hồ sơ hội viên và tạo mã QR
+StaffUI -> Checkins: POST /api/checkins/qr (memberId)
+Checkins -> DB: Kiểm tra hội viên ACTIVE
+DB --> Checkins: Hồ sơ hội viên
+Checkins -> MemberEntity: Tạo / cập nhật QR token
+MemberEntity -> DB: Lưu qrCode mới
+DB --> MemberEntity: Thành công
+MemberEntity --> Checkins: Mã QR
+Checkins --> StaffUI: Trả mã QR
+StaffUI --> Staff: Hiển thị mã QR cho hội viên
 
-CheckinCtrl -> MemberEntity: Tra cứu hội viên
-MemberEntity -> DB: Tìm hội viên
-DB --> MemberEntity: Thông tin hội viên
-MemberEntity --> CheckinCtrl: Thông tin hội viên
+Member -> CheckinUI: Xuất trình mã QR
+Staff -> CheckinUI: Dùng camera quét QR
+CheckinUI -> Checkins: POST /api/checkins/scan (qrCode)
+Checkins -> DB: Tìm Member theo QR, kiểm tra trạng thái ACTIVE
+DB --> Checkins: Member + Membership liên quan
+Checkins -> Membership: Kiểm tra gói ACTIVE và thời hạn tại thời điểm quét
+Membership -> DB: Đọc trạng thái và ngày hiệu lực
+DB --> Membership: Kết quả
+Membership --> Checkins: Đủ / không đủ điều kiện
 
-CheckinCtrl -> Package: Kiểm tra trạng thái gói
-Package -> DB: Truy vấn trạng thái gói
-DB --> Package: Trạng thái gói
-Package --> CheckinCtrl: Kết quả
-
-alt Gói tập còn hiệu lực
-    CheckinCtrl --> CheckinUI: Cho phép check-in
-    CheckinUI --> Staff: Hiển thị xác nhận
-
-    Staff -> CheckinUI: Xác nhận check-in
-    CheckinUI -> CheckinCtrl: Ghi nhận check-in
-
-    CheckinCtrl -> Checkin: Tạo lịch sử check-in
-    Checkin -> DB: Lưu lịch sử
-    DB --> Checkin: Lưu thành công
-
-    Checkin --> CheckinCtrl: Kết quả
-    CheckinCtrl --> CheckinUI: Check-in thành công
-    CheckinUI --> Staff: Hiển thị kết quả
-
-else Gói tập hết hạn / không hợp lệ
-    CheckinCtrl --> CheckinUI: Từ chối check-in
+alt QR hợp lệ và có Membership còn hiệu lực
+    Checkins -> DB: Transaction: xoay QR sang mã mới và tạo CheckIn VALID
+    DB --> Checkins: Check-in được ghi nhận
+    Checkins -> DB: Ghi AuditLog (best-effort)
+    Checkins --> CheckinUI: 201 - Check-in thành công
+    CheckinUI --> Staff: Hiển thị tên hội viên và kết quả
+else QR không hợp lệ, đã dùng hoặc gói không hiệu lực
+    Checkins --> CheckinUI: 400 / 409 - Từ chối check-in
     CheckinUI --> Staff: Hiển thị lý do
 end
 
-Member -> CheckinUI: Xem lịch sử check-in
-CheckinUI -> CheckinCtrl: Yêu cầu lịch sử
-CheckinCtrl -> Checkin: Truy vấn lịch sử
-Checkin -> DB: Lấy lịch sử
-DB --> Checkin: Danh sách lịch sử
-Checkin --> CheckinCtrl: Trả lịch sử
-CheckinCtrl --> CheckinUI: Hiển thị lịch sử
-CheckinUI --> Member: Xem lịch sử check-in
-
+opt Check-in thủ công tại quầy
+    Staff -> CheckinUI: Tìm hội viên và xác nhận check-in
+    CheckinUI -> Checkins: POST /api/checkins
+    Checkins -> DB: Kiểm tra hội viên và Membership
+    alt Đủ điều kiện
+        Checkins -> DB: Tạo CheckIn method thủ công
+        DB --> Checkins: Đã lưu lịch sử
+        Checkins --> CheckinUI: Check-in thành công
+    else Không đủ điều kiện
+        Checkins --> CheckinUI: Từ chối và trả lý do
+    end
+    CheckinUI --> Staff: Hiển thị kết quả
+end
 @enduml

@@ -15,6 +15,8 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY ?? "";
 const MODEL = process.env.WORKOUT_AI_MODEL ?? (AI_PROVIDER === "ollama" ? "gpt-oss:120b" : "gemini-3.8-flash");
 let vectorRetryAfter = 0;
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+const configuredAiTimeout = Number(process.env.WORKOUT_AI_TIMEOUT_MS ?? 30000);
+const AI_REQUEST_TIMEOUT_MS = Number.isFinite(configuredAiTimeout) ? Math.max(5000, configuredAiTimeout) : 30000;
 const text = (value, fallback = "") => String(value ?? fallback).trim();
 const num = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Math.round(Number(value)) : fallback);
 const positiveInt = (value) => Number.isInteger(Number(value)) && Number(value) > 0;
@@ -126,6 +128,44 @@ function buildPrompt(input) {
         "Chỉ trả JSON theo schema đã cung cấp, không markdown.",
     ].filter(Boolean).join("\n");
 }
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+async function requestAi(url, init) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+        try {
+            const response = await fetch(url, { ...init, signal: controller.signal });
+            if (response.ok)
+                return response;
+            const detail = await response.text().catch(() => "");
+            // 503/504 thường là tình trạng quá tải phía nhà cung cấp; retry ngay chỉ kéo dài
+            // thời gian chờ mà không cải thiện xác suất thành công đáng kể.
+            const retryable = [429, 500, 502].includes(response.status);
+            console.error("Workout AI API error:", AI_PROVIDER, response.status, detail.slice(0, 1000));
+            if (retryable && attempt === 0) {
+                const retryAfter = Number(response.headers.get("retry-after"));
+                await wait(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(1000, retryAfter * 1000) : 350);
+                continue;
+            }
+            throw new Error(response.status === 503 || response.status === 429 ? "AI_TEMPORARILY_UNAVAILABLE" : "AI_UNAVAILABLE");
+        }
+        catch (error) {
+            if (error instanceof Error && ["AI_TEMPORARILY_UNAVAILABLE", "AI_UNAVAILABLE"].includes(error.message))
+                throw error;
+            if (error instanceof Error && error.name === "AbortError")
+                throw new Error("AI_TIMEOUT");
+            if (attempt === 0) {
+                await wait(700);
+                continue;
+            }
+            throw new Error("AI_UNAVAILABLE");
+        }
+        finally {
+            clearTimeout(timeout);
+        }
+    }
+    throw new Error("AI_UNAVAILABLE");
+}
 async function generatePlan(prompt) {
     try {
         let response;
@@ -133,7 +173,7 @@ async function generatePlan(prompt) {
         if (AI_PROVIDER === "ollama") {
             if (!OLLAMA_API_KEY)
                 throw new Error("AI_CONFIG_MISSING");
-            response = await fetch(`${OLLAMA_HOST}/api/chat`, {
+            response = await requestAi(`${OLLAMA_HOST}/api/chat`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -154,7 +194,7 @@ async function generatePlan(prompt) {
         else if (AI_PROVIDER === "gemini") {
             if (!GEMINI_API_KEY)
                 throw new Error("AI_CONFIG_MISSING");
-            response = await fetch(`${GEMINI_API_URL}/${MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
+            response = await requestAi(`${GEMINI_API_URL}/${MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -163,6 +203,7 @@ async function generatePlan(prompt) {
                     },
                     contents: [{ role: "user", parts: [{ text: prompt }] }],
                     generationConfig: {
+                        thinkingConfig: { thinkingLevel: "LOW" },
                         responseMimeType: "application/json",
                         responseSchema: WORKOUT_SCHEMA,
                     },
@@ -171,11 +212,6 @@ async function generatePlan(prompt) {
         }
         else {
             throw new Error("AI_PROVIDER_UNSUPPORTED");
-        }
-        if (!response.ok) {
-            const detail = await response.text().catch(() => "");
-            console.error("Workout AI API error:", AI_PROVIDER, response.status, detail.slice(0, 1000));
-            throw new Error("AI_UNAVAILABLE");
         }
         if (AI_PROVIDER === "ollama") {
             const payload = await response.json();
@@ -192,7 +228,7 @@ async function generatePlan(prompt) {
     catch (error) {
         if (error instanceof SyntaxError)
             throw new Error("AI_INVALID_JSON");
-        if (error instanceof Error && ["AI_CONFIG_MISSING", "AI_PROVIDER_UNSUPPORTED"].includes(error.message))
+        if (error instanceof Error && ["AI_CONFIG_MISSING", "AI_PROVIDER_UNSUPPORTED", "AI_UNAVAILABLE", "AI_TEMPORARILY_UNAVAILABLE", "AI_TIMEOUT"].includes(error.message))
             throw error;
         throw new Error("AI_UNAVAILABLE");
     }
@@ -277,8 +313,8 @@ exports.workoutsRoutes.post("/", async (req, res) => {
         let ranking = usable.map((exercise, index) => ({ id: exercise.id, score: usable.length - index }));
         if (Date.now() >= vectorRetryAfter) {
             try {
-                // Giới hạn cache embedding ban đầu để không chặn quá lâu khi kho bài tập lớn.
-                const vectorCandidates = usable.slice(0, 240);
+                // Chỉ xếp hạng một tập ứng viên nhỏ; Rule Engine vẫn lọc an toàn toàn bộ kho bài tập.
+                const vectorCandidates = usable.slice(0, 64);
                 const vectorHits = await (0, workout_vector_search_1.rankExercisesByVector)(vectorCandidates, (0, workout_vector_search_1.buildWorkoutSemanticQuery)({ goal, level, equipment, preferences, limitations }), Math.min(32, vectorCandidates.length));
                 if (vectorHits.length) {
                     const scores = new Map(vectorHits.map((hit) => [hit.id, hit.similarity]));
@@ -291,7 +327,7 @@ exports.workoutsRoutes.post("/", async (req, res) => {
             }
             catch (error) {
                 // Tránh mỗi lần gọi AI đều chờ timeout khi Ollama/pgvector đang ngừng hoạt động.
-                vectorRetryAfter = Date.now() + 60_000;
+                vectorRetryAfter = Date.now() + 5 * 60_000;
                 console.warn("Workout vector search unavailable; using filtered Rule Engine ranking:", error instanceof Error ? error.message : error);
             }
         }
@@ -324,6 +360,12 @@ exports.workoutsRoutes.post("/", async (req, res) => {
                 }
                 if (error instanceof Error && error.message === "AI_PROVIDER_UNSUPPORTED") {
                     return res.status(503).json({ message: `WORKOUT_AI_PROVIDER không được hỗ trợ: ${AI_PROVIDER}. Hãy dùng ollama hoặc gemini.` });
+                }
+                if (error instanceof Error && error.message === "AI_TIMEOUT") {
+                    return res.status(504).json({ message: `AI không phản hồi trong ${Math.round(AI_REQUEST_TIMEOUT_MS / 1000)} giây. Hãy thử lại; giáo án chưa được lưu.` });
+                }
+                if (error instanceof Error && error.message === "AI_TEMPORARILY_UNAVAILABLE") {
+                    return res.status(503).json({ message: `Nhà cung cấp AI (${AI_PROVIDER}) đang quá tải hoặc tạm thời không khả dụng. Hãy thử lại sau ít phút.` });
                 }
                 if (error instanceof Error && error.message === "AI_UNAVAILABLE") {
                     return res.status(503).json({ message: `Nhà cung cấp AI (${AI_PROVIDER}) chưa sẵn sàng. Kiểm tra cấu hình API key, host và model ${MODEL}.` });

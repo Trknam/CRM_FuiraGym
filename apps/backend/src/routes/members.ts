@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../db/prisma";
 import { cacheDelete, cacheGet, cacheSet } from "../cache/valkey";
 import { cacheKeys } from "../cache/keys";
@@ -8,6 +9,7 @@ import { recordActivity } from "../services/activity";
 import { sendMemberBrandedEmail, sendMemberPausedEmail } from "../services/email";
 import { syncMemberLifecycle } from "../services/member-lifecycle";
 import { extractPaymentCode, resolvePaymentPackageName } from "../services/member-payment-history";
+import { getMembershipOperationalStatus, initialMembershipActivation, isPendingActivationMembership, manualActivationNote } from "../services/membership-eligibility";
 import { isVietnamPhone, normalizePhone, parseDateOnly, phoneSearchVariants } from "../validation/auth";
 
 export const membersRoutes = Router();
@@ -19,6 +21,7 @@ function mapMember(member: any) {
     membership?.status === "EXPIRED" &&
     membership.endDate < new Date() &&
     membership.endDate >= new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const operationalMembershipStatus = membership ? getMembershipOperationalStatus(membership) : "";
   const memberLabel = member.status === "ACTIVE"
     ? isWaitingForRenewal ? "Đang chờ cập nhật" : "Đang hoạt động"
     : member.status === "BLOCKED" ? "Bị khóa" : "Tạm nghỉ";
@@ -34,12 +37,24 @@ function mapMember(member: any) {
     package: membership?.package?.name ?? "Chưa có gói",
     status: memberLabel,
     memberStatus: memberLabel,
-    membershipStatus: isWaitingForRenewal ? "Đang chờ cập nhật" : membership?.status === "ACTIVE" ? "Đang hoạt động" : membership?.status === "EXPIRED" ? "Hết hạn" : membership?.status === "CANCELLED" ? "Đã hủy" : "",
+    membershipStatus: isWaitingForRenewal ? "Đang chờ cập nhật"
+      : operationalMembershipStatus === "PAYMENT_PENDING" ? "Chờ thanh toán"
+      : operationalMembershipStatus === "MANUAL_ACTIVATION_REQUIRED" ? "Chờ kích hoạt"
+      : operationalMembershipStatus === "ACTIVE" ? "Đang hoạt động"
+      : operationalMembershipStatus === "EXPIRED" ? "Hết hạn"
+      : operationalMembershipStatus === "CANCELLED" ? "Đã hủy" : "",
     startDate: membership?.startDate?.toISOString().slice(0, 10) ?? "",
     endDate: membership?.endDate?.toISOString().slice(0, 10) ?? "",
     expiry: membership?.endDate?.toISOString().slice(0, 10) ?? "",
   };
 }
+
+const visibleMembershipWhere: Prisma.MembershipWhereInput = {
+  OR: [
+    { status: { in: ["ACTIVE", "EXPIRED"] } },
+    { status: "CANCELLED", note: { in: ["PAYMENT_PENDING", "MANUAL_ACTIVATION_REQUIRED"] } },
+  ],
+};
 
 function memberStatus(value: unknown, fallback: "ACTIVE" | "INACTIVE" | "BLOCKED") {
   const text = String(value ?? "").trim().toUpperCase();
@@ -135,7 +150,7 @@ membersRoutes.get("/", async (req, res) => {
     const members = await prisma.member.findMany({
       where: { branchId },
       orderBy: { createdAt: "desc" },
-      include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
+      include: { memberships: { where: visibleMembershipWhere, orderBy: { endDate: "desc" }, take: 1, include: { package: true, payments: { select: { amount: true, status: true } } } } },
     });
     const data = members.map(mapMember);
     await cacheSet(key, data, 60);
@@ -165,7 +180,7 @@ membersRoutes.get("/search", async (req, res) => {
       },
       orderBy: { createdAt: "desc" },
       take: 20,
-      include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } },
+      include: { memberships: { where: visibleMembershipWhere, orderBy: { endDate: "desc" }, take: 1, include: { package: true, payments: { select: { amount: true, status: true } } } } },
     });
     return res.json({ data: members.map(mapMember) });
   } catch (error) {
@@ -185,7 +200,7 @@ membersRoutes.get("/:id", async (req, res) => {
       include: {
         memberships: {
           orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
-          include: { package: true },
+          include: { package: true, payments: { select: { amount: true, status: true } } },
         },
         payments: {
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -270,9 +285,10 @@ membersRoutes.post("/", async (req, res) => {
         const endDate = body.endDate ? parseDate(body.endDate) : new Date((startDate ?? new Date()).getTime() + pkg.durationDays * 24 * 60 * 60 * 1000);
         if (body.endDate && !endDate) throw new Error("INVALID_MEMBERSHIP_DATES");
         if (!startDate || !endDate || endDate <= startDate) throw new Error("INVALID_MEMBERSHIP_DATES");
-        await tx.membership.create({ data: { memberId: created.id, packageId: pkg.id, startDate, endDate, price: pkg.price, status: resolveMembershipStatus(body.membershipStatus, endDate, "ACTIVE") } });
+        const activation = initialMembershipActivation(Number(pkg.price));
+        await tx.membership.create({ data: { memberId: created.id, packageId: pkg.id, startDate, endDate, price: pkg.price, ...activation } });
       }
-      return tx.member.findUniqueOrThrow({ where: { id: created.id }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
+      return tx.member.findUniqueOrThrow({ where: { id: created.id }, include: { memberships: { where: visibleMembershipWhere, orderBy: { endDate: "desc" }, take: 1, include: { package: true, payments: { select: { amount: true, status: true } } } } } });
     }, { isolationLevel: "Serializable" });
     await invalidate(branchId);
     await safeRecordActivity({
@@ -288,10 +304,11 @@ membersRoutes.post("/", async (req, res) => {
       void sendMemberBrandedEmail(
         member.email,
         member.fullName,
-        membership?.package ? "Đăng ký gói tập thành công" : "Cảm ơn bạn đã đăng ký hội viên",
+        membership?.package ? "Đăng ký gói tập đang chờ xác nhận" : "Cảm ơn bạn đã đăng ký hội viên",
         membership?.package
-          ? "<p>Anh/chị đã đăng ký gói <b>" + membership.package.name + "</b> thành công.</p>" +
-            "<p>Thời hạn: " + membership.startDate.toLocaleDateString("vi-VN") +
+          ? "<p>Trung tâm đã ghi nhận đăng ký gói <b>" + membership.package.name + "</b>.</p>" +
+            "<p>Gói tập chỉ được kích hoạt sau khi thanh toán đủ hoặc được nhân viên phê duyệt ngoại lệ.</p>" +
+            "<p>Thời hạn dự kiến: " + membership.startDate.toLocaleDateString("vi-VN") +
             " - " + membership.endDate.toLocaleDateString("vi-VN") + ".</p>"
           : "<p>Cảm ơn anh/chị đã đăng ký hội viên tại FuiraGym.</p>" +
             "<p>Chúc anh/chị có những buổi tập hiệu quả và vui vẻ.</p>",
@@ -317,7 +334,7 @@ membersRoutes.patch("/", async (req, res) => {
     const id = String(body.id ?? "").trim();
     const branchId = await defaultBranchId(req);
     if (!id) return res.status(400).json({ message: "Thiếu mã hội viên." });
-    const existing = await prisma.member.findFirst({ where: { id, branchId }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1 }, user: { select: { id: true } } } });
+    const existing = await prisma.member.findFirst({ where: { id, branchId }, include: { memberships: { where: visibleMembershipWhere, orderBy: { endDate: "desc" }, take: 1 }, user: { select: { id: true } } } });
     if (!existing) return res.status(404).json({ message: "Không tìm thấy hội viên." });
     const fullName = String(body.name ?? existing.fullName).trim();
     const phone = normalizePhone(String(body.phone ?? existing.phone));
@@ -344,6 +361,11 @@ membersRoutes.patch("/", async (req, res) => {
       Boolean(email);
     let upgradeAmount = 0;
     let upgradePaymentId: string | null = null;
+    const manualActivationAudit: { reason: string | null; membershipId: string | null; cancelled: boolean } = {
+      reason: null,
+      membershipId: null,
+      cancelled: false,
+    };
     const updated = await prisma.$transaction(async (tx) => {
       const txExistingPhones = await tx.member.findMany({ where: { branchId, id: { not: id } }, select: { phone: true } });
       if (txExistingPhones.some((item) => normalizePhone(item.phone) === phone)) throw new Error("DUPLICATE_MEMBER_PHONE");
@@ -359,6 +381,37 @@ membersRoutes.patch("/", async (req, res) => {
       }
       const packageId = String(body.packageId ?? "").trim();
       const currentMembership = existing.memberships[0];
+      const isPendingActivation = isPendingActivationMembership(currentMembership);
+      if (isPendingActivation) {
+        if (packageId && packageId !== currentMembership?.packageId) throw new Error("MEMBERSHIP_PAYMENT_PENDING");
+        const requestedMembershipStatus = membershipStatus(body.membershipStatus, "CANCELLED");
+        if (requestedMembershipStatus === "ACTIVE") {
+          const reason = String(body.activationReason ?? "").trim();
+          if (reason.length < 8 || reason.length > 500) throw new Error("MEMBERSHIP_ACTIVATION_REASON_REQUIRED");
+          const now = new Date();
+          if (currentMembership!.endDate < now) throw new Error("MEMBERSHIP_ALREADY_EXPIRED");
+          const membershipWrite = await tx.membership.updateMany({
+            where: { id: currentMembership!.id, memberId: id, status: "CANCELLED", note: currentMembership!.note },
+            data: {
+              status: currentMembership!.endDate < now ? "EXPIRED" : "ACTIVE",
+              note: manualActivationNote(reason, null, now),
+              renewalReminderSentAt: null,
+            },
+          });
+          if (membershipWrite.count !== 1) throw new Error("MEMBERSHIP_SCOPE_CHANGED");
+          manualActivationAudit.reason = reason;
+          manualActivationAudit.membershipId = currentMembership!.id;
+        } else if (requestedMembershipStatus === "CANCELLED") {
+          const membershipWrite = await tx.membership.updateMany({
+            where: { id: currentMembership!.id, memberId: id, status: "CANCELLED", note: currentMembership!.note },
+            data: { note: "PAYMENT_CANCELLED_BY_STAFF:" + new Date().toISOString() },
+          });
+          if (membershipWrite.count !== 1) throw new Error("MEMBERSHIP_SCOPE_CHANGED");
+          manualActivationAudit.reason = "Đã hủy yêu cầu đăng ký gói tập đang chờ xử lý.";
+          manualActivationAudit.membershipId = currentMembership!.id;
+          manualActivationAudit.cancelled = true;
+        }
+      } else {
       const isNewMembership = existing.status === "INACTIVE" && Boolean(packageId);
       if (nextMemberStatus === "INACTIVE" && !isNewMembership) {
         if (currentMembership && !isNewMembership) {
@@ -415,12 +468,16 @@ membersRoutes.patch("/", async (req, res) => {
             });
             upgradePaymentId = payment.id;
           } else {
+            const activation = initialMembershipActivation(Number(pkg.price));
             await tx.membership.create({
-              data: { memberId: id, packageId: pkg.id, startDate, endDate, price: pkg.price, status: "ACTIVE", renewalReminderSentAt: null },
+              data: { memberId: id, packageId: pkg.id, startDate, endDate, price: pkg.price, ...activation, renewalReminderSentAt: null },
             });
           }
         }
-        else await tx.membership.create({ data: { memberId: id, packageId: pkg.id, startDate, endDate, price: pkg.price, status: "ACTIVE", renewalReminderSentAt: null } });
+        else {
+          const activation = initialMembershipActivation(Number(pkg.price));
+          await tx.membership.create({ data: { memberId: id, packageId: pkg.id, startDate, endDate, price: pkg.price, ...activation, renewalReminderSentAt: null } });
+        }
         if (isNewMembership) {
           const reactivatedMember = await tx.member.updateMany({
             where: { id, branchId },
@@ -437,7 +494,8 @@ membersRoutes.patch("/", async (req, res) => {
         });
         if (membershipWrite.count !== 1) throw new Error("MEMBERSHIP_SCOPE_CHANGED");
       }
-      return tx.member.findFirstOrThrow({ where: { id, branchId }, include: { memberships: { where: { status: { in: ["ACTIVE", "EXPIRED"] } }, orderBy: { endDate: "desc" }, take: 1, include: { package: true } } } });
+      }
+      return tx.member.findFirstOrThrow({ where: { id, branchId }, include: { memberships: { where: visibleMembershipWhere, orderBy: { endDate: "desc" }, take: 1, include: { package: true, payments: { select: { amount: true, status: true } } } } } });
     }, { isolationLevel: "Serializable" });
     await invalidate(branchId);
     await safeRecordActivity({
@@ -448,6 +506,17 @@ membersRoutes.patch("/", async (req, res) => {
       targetName: updated.fullName,
       branchId,
     });
+    if (manualActivationAudit.reason) {
+      await safeRecordActivity({
+        req,
+        action: manualActivationAudit.cancelled ? "đã hủy yêu cầu đăng ký gói tập" : "đã kích hoạt gói tập ngoại lệ",
+        entity: "membership",
+        entityId: manualActivationAudit.membershipId ?? undefined,
+        targetName: updated.fullName,
+        branchId,
+        details: manualActivationAudit.cancelled ? manualActivationAudit.reason : "Lý do: " + manualActivationAudit.reason,
+      });
+    }
     if (upgradePaymentId) {
       await safeRecordActivity({
         req,
@@ -491,6 +560,9 @@ membersRoutes.patch("/", async (req, res) => {
     if (error instanceof Error && error.message === "INVALID_PACKAGE") return res.status(400).json({ message: "Gói tập không hợp lệ hoặc đã ngừng bán." });
     if (error instanceof Error && error.message === "PACKAGE_DOWNGRADE_NOT_ALLOWED") return res.status(400).json({ message: "Không hỗ trợ đổi từ gói hiện tại xuống gói có giá thấp hơn hoặc bằng. Hội viên chỉ được nâng cấp lên gói đắt hơn." });
     if (error instanceof Error && error.message === "UPGRADE_PAYMENT_PENDING") return res.status(409).json({ message: "Hội viên đang có yêu cầu nâng cấp chờ thanh toán. Hãy xác nhận hoặc hủy giao dịch đó trước khi tạo yêu cầu mới." });
+    if (error instanceof Error && error.message === "MEMBERSHIP_PAYMENT_PENDING") return res.status(409).json({ message: "Gói tập đang chờ thanh toán hoặc kích hoạt. Hãy hoàn tất hoặc hủy yêu cầu hiện tại trước khi đổi gói." });
+    if (error instanceof Error && error.message === "MEMBERSHIP_ACTIVATION_REASON_REQUIRED") return res.status(400).json({ message: "Cần nhập lý do từ 8 đến 500 ký tự khi kích hoạt gói ngoại lệ." });
+    if (error instanceof Error && error.message === "MEMBERSHIP_ALREADY_EXPIRED") return res.status(409).json({ message: "Gói đã hết hạn; không thể kích hoạt ngoại lệ. Hãy tạo yêu cầu gia hạn hoặc gói mới." });
     if (error instanceof Error && error.message === "INVALID_MEMBERSHIP_DATES") return res.status(400).json({ message: "Ngày bắt đầu và ngày hết hạn không hợp lệ." });
     return res.status(500).json({ message: "Không thể cập nhật hội viên." });
   }

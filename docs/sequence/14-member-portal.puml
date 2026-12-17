@@ -1,0 +1,99 @@
+@startuml
+!theme plain
+title Sequence - Hội viên sử dụng cổng thông tin cá nhân
+autonumber
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam sequenceTitleFontSize 25
+skinparam sequenceActorFontSize 22
+skinparam sequenceParticipantFontSize 23
+skinparam sequenceMessageFontSize 21
+skinparam sequenceGroupFontSize 20
+skinparam sequenceNoteFontSize 19
+skinparam sequenceReferenceFontSize 19
+<style>
+participant {
+  Padding 6
+}
+</style>
+skinparam BoxPadding 6
+skinparam Padding 4
+skinparam sequenceArrowThickness 3
+skinparam ArrowThickness 3
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam maxMessageSize 110
+
+actor "Hội viên" as Member
+boundary "Member Portal" as Portal
+control "Member Portal Routes" as PortalAPI
+control "Auth Routes" as Auth
+database "PostgreSQL" as DB
+
+Member -> Portal: Đăng nhập và mở trang Hội viên
+Portal -> Auth: GET /api/auth/me
+Auth -> DB: Xác thực session và lấy tài khoản
+DB --> Auth: User + memberId
+Auth --> Portal: Thông tin Hội viên
+Portal --> Member: Hiển thị trang cá nhân
+
+Member -> Portal: Xem tổng quan và gói tập
+Portal -> PortalAPI: GET /api/member-portal?section=overview
+PortalAPI -> DB: Lấy hồ sơ, Membership và CheckIn gần đây
+DB --> PortalAPI: Dữ liệu tổng quan
+PortalAPI --> Portal: Trả dữ liệu theo memberId của session
+Portal --> Member: Hiển thị tổng quan
+
+Member -> Portal: Xem chi tiết gói tập
+Portal -> PortalAPI: GET /api/member-portal?section=membership
+PortalAPI -> DB: Truy vấn Membership và Package
+DB --> PortalAPI: Thông tin gói tập
+PortalAPI --> Portal: Trả dữ liệu gói
+Portal --> Member: Hiển thị thời hạn và trạng thái gói
+
+Member -> Portal: Xem thông tin PT
+Portal -> PortalAPI: GET /api/member-portal?section=trainer
+PortalAPI -> DB: Lấy danh sách Trainer đang hoạt động
+DB --> PortalAPI: Danh sách PT
+PortalAPI --> Portal: Trả danh sách
+Portal --> Member: Hiển thị thông tin PT
+
+Member -> Portal: Xem lịch sử thanh toán
+Portal -> PortalAPI: GET /api/member-portal?section=payments
+PortalAPI -> DB: Truy vấn Payment và tên gói liên quan
+DB --> PortalAPI: Lịch sử giao dịch
+PortalAPI --> Portal: Danh sách thanh toán
+Portal --> Member: Hiển thị lịch sử
+
+Member -> Portal: Xem lịch sử check-in
+Portal -> PortalAPI: GET /api/member-portal?section=check-ins
+PortalAPI -> DB: Truy vấn CheckIn của chính hội viên
+DB --> PortalAPI: Lịch sử check-in
+PortalAPI --> Portal: Danh sách check-in
+Portal --> Member: Hiển thị lịch sử
+
+Member -> Portal: Xem lịch tập / giáo án
+Portal -> PortalAPI: GET /api/member-portal?section=schedule
+PortalAPI -> DB: Lấy WorkoutPlan, WorkoutDay, WorkoutExercise và Exercise
+DB --> PortalAPI: Dữ liệu giáo án
+PortalAPI --> Portal: Trả lịch tập của chính hội viên
+Portal --> Member: Hiển thị lịch tập
+
+opt Cập nhật thông tin cá nhân
+    Member -> Portal: Chỉnh sửa thông tin được phép
+    Portal -> Auth: PATCH /api/auth/me
+    Auth -> DB: Kiểm tra dữ liệu và trùng email / SĐT
+    Auth -> DB: Transaction cập nhật User và hồ sơ Member liên kết
+    DB --> Auth: Thông tin đã cập nhật
+    Auth --> Portal: Kết quả cập nhật
+    Portal --> Member: Hiển thị hồ sơ mới
+end
+
+note over Member,PortalAPI
+Member Portal chỉ truy xuất dữ liệu gắn với memberId
+của tài khoản đang đăng nhập; Hội viên không thể
+xem hồ sơ hoặc lịch sử của người khác.
+end note
+@enduml

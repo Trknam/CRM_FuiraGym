@@ -1,13 +1,13 @@
 @startuml
 !theme plain
-left to right direction
-
+scale max 4079*2788
 ' Giữ phong cách, cỡ chữ và kích thước bảng theo ảnh RM gốc
 skinparam linetype ortho
 skinparam shadowing false
 skinparam roundcorner 0
-skinparam nodesep 12
-skinparam ranksep 18
+' Thu hẹp khoảng cách ngang giữa các thực thể và khoảng cách dọc giữa các hàng
+skinparam nodesep 6
+skinparam ranksep 10
 skinparam entity {
     BackgroundColor White
     BorderColor Black
@@ -314,27 +314,51 @@ entity "EXERCISE_EMBEDDING" as ExerciseEmbedding {
     updatedAt : TIMESTAMP
 }
 
-' Bố trí các cụm thực thể gọn, theo luồng nghiệp vụ; chỉ là liên kết ẩn để căn vị trí
-GymSetting -[hidden]right-> Trainer
-Trainer -[hidden]right-> User
-User -[hidden]right-> Session
-Session -[hidden]right-> UserBranch
-UserBranch -[hidden]right-> Branch
+' Bố trí 4 cột x tối đa 6 hàng để giảm chiều cao tổng thể.
+' Các liên kết hidden chỉ căn bố cục, không làm phát sinh quan hệ dữ liệu.
+top to bottom direction
 
-Lead -[hidden]right-> CrmActivity
-CrmActivity -[hidden]right-> Member
-Member -[hidden]right-> WorkoutPlan
+' Cột 1
+GymSetting -[hidden]down-> Trainer
+Trainer -[hidden]down-> Lead
+Lead -[hidden]down-> CrmActivity
+CrmActivity -[hidden]down-> CheckIn
+CheckIn -[hidden]down-> Notification
 
-GymPackage -[hidden]right-> Membership
-Membership -[hidden]right-> CheckIn
-CheckIn -[hidden]right-> Payment
-Payment -[hidden]right-> Notification
-Notification -[hidden]right-> AuditLog
+' Cột 2
+User -[hidden]down-> Member
+Member -[hidden]down-> Membership
+Membership -[hidden]down-> GymPackage
+GymPackage -[hidden]down-> AuditLog
 
-Exercise -[hidden]right-> ExerciseMedia
-ExerciseMedia -[hidden]right-> WorkoutDay
-WorkoutDay -[hidden]right-> WorkoutExercise
-WorkoutExercise -[hidden]right-> ExerciseEmbedding
+' Cột 3
+Branch -[hidden]down-> UserBranch
+UserBranch -[hidden]down-> Session
+Session -[hidden]down-> WorkoutPlan
+WorkoutPlan -[hidden]down-> WorkoutDay
+WorkoutDay -[hidden]down-> WorkoutExercise
+
+' Cột 4
+Exercise -[hidden]down-> ExerciseMedia
+ExerciseMedia -[hidden]down-> ExerciseEmbedding
+ExerciseEmbedding -[hidden]down-> Payment
+
+' Căn các cột thành lưới, hạn chế kéo giãn theo chiều ngang
+GymSetting -[hidden]right-> User
+User -[hidden]right-> Branch
+Branch -[hidden]right-> Exercise
+Trainer -[hidden]right-> Member
+Member -[hidden]right-> UserBranch
+UserBranch -[hidden]right-> ExerciseMedia
+Lead -[hidden]right-> Membership
+Membership -[hidden]right-> Session
+Session -[hidden]right-> ExerciseEmbedding
+CrmActivity -[hidden]right-> GymPackage
+GymPackage -[hidden]right-> WorkoutPlan
+WorkoutPlan -[hidden]right-> Payment
+CheckIn -[hidden]right-> AuditLog
+AuditLog -[hidden]right-> WorkoutDay
+Notification -[hidden]right-> WorkoutExercise
 
 ' Quan hệ khóa ngoại thực tế
 User ||--o{ Session
