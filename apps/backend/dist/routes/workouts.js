@@ -7,6 +7,7 @@ const authorization_1 = require("../auth/authorization");
 const workout_rules_1 = require("../services/workout-rules");
 const activity_1 = require("../services/activity");
 const workout_vector_search_1 = require("../services/workout-vector-search");
+const workout_fallback_1 = require("../services/workout-fallback");
 exports.workoutsRoutes = (0, express_1.Router)();
 const AI_PROVIDER = (process.env.WORKOUT_AI_PROVIDER ?? "ollama").trim().toLowerCase();
 const OLLAMA_API_KEY = process.env.OLLAMA_API_KEY?.trim() ?? "";
@@ -14,6 +15,8 @@ const OLLAMA_HOST = (process.env.OLLAMA_HOST ?? "https://ollama.com").replace(/\
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY ?? "";
 const MODEL = process.env.WORKOUT_AI_MODEL ?? (AI_PROVIDER === "ollama" ? "gpt-oss:120b" : "gemini-3.8-flash");
 let vectorRetryAfter = 0;
+let aiRetryAfter = 0;
+let activeAiRequests = 0;
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const configuredAiTimeout = Number(process.env.WORKOUT_AI_TIMEOUT_MS ?? 30000);
 const AI_REQUEST_TIMEOUT_MS = Number.isFinite(configuredAiTimeout) ? Math.max(5000, configuredAiTimeout) : 30000;
@@ -168,6 +171,8 @@ async function requestAi(url, init) {
 }
 async function generatePlan(prompt) {
     try {
+        if (Date.now() < aiRetryAfter)
+            throw new Error("AI_TEMPORARILY_UNAVAILABLE");
         let response;
         let content = "";
         if (AI_PROVIDER === "ollama") {
@@ -349,39 +354,50 @@ exports.workoutsRoutes.post("/", async (req, res) => {
         const baseInput = { sessions, goal, level, duration, equipment, preferences, limitations, catalog, rules };
         let data = null;
         let validationError = "";
+        let fallbackReason = "";
+        let generationMode = "ai";
         for (let attempt = 0; attempt < 2; attempt += 1) {
             const prompt = buildPrompt({ ...baseInput, repairReason: validationError || undefined });
             try {
-                data = await generatePlan(prompt);
+                if (activeAiRequests >= 1)
+                    throw new Error("AI_TEMPORARILY_UNAVAILABLE");
+                activeAiRequests += 1;
+                try {
+                    data = await generatePlan(prompt);
+                }
+                finally {
+                    activeAiRequests -= 1;
+                }
             }
             catch (error) {
-                if (error instanceof Error && error.message === "AI_CONFIG_MISSING") {
-                    return res.status(503).json({ message: AI_PROVIDER === "ollama" ? "Ollama Cloud chưa được cấu hình. Hãy thêm OLLAMA_API_KEY cho backend." : "Gemini API chưa được cấu hình. Hãy thêm GEMINI_API_KEY cho backend." });
+                const reason = error instanceof Error ? error.message : "AI_UNAVAILABLE";
+                if (["AI_TEMPORARILY_UNAVAILABLE", "AI_TIMEOUT", "AI_UNAVAILABLE"].includes(reason)) {
+                    aiRetryAfter = Date.now() + 2 * 60_000;
                 }
-                if (error instanceof Error && error.message === "AI_PROVIDER_UNSUPPORTED") {
-                    return res.status(503).json({ message: `WORKOUT_AI_PROVIDER không được hỗ trợ: ${AI_PROVIDER}. Hãy dùng ollama hoặc gemini.` });
-                }
-                if (error instanceof Error && error.message === "AI_TIMEOUT") {
-                    return res.status(504).json({ message: `AI không phản hồi trong ${Math.round(AI_REQUEST_TIMEOUT_MS / 1000)} giây. Hãy thử lại; giáo án chưa được lưu.` });
-                }
-                if (error instanceof Error && error.message === "AI_TEMPORARILY_UNAVAILABLE") {
-                    return res.status(503).json({ message: `Nhà cung cấp AI (${AI_PROVIDER}) đang quá tải hoặc tạm thời không khả dụng. Hãy thử lại sau ít phút.` });
-                }
-                if (error instanceof Error && error.message === "AI_UNAVAILABLE") {
-                    return res.status(503).json({ message: `Nhà cung cấp AI (${AI_PROVIDER}) chưa sẵn sàng. Kiểm tra cấu hình API key, host và model ${MODEL}.` });
-                }
-                validationError = "AI không trả về JSON hợp lệ.";
-                continue;
+                validationError = reason === "AI_CONFIG_MISSING"
+                    ? "Chưa cấu hình API key cho nhà cung cấp AI."
+                    : reason === "AI_PROVIDER_UNSUPPORTED"
+                        ? `Nhà cung cấp AI '${AI_PROVIDER}' không được hỗ trợ.`
+                        : reason === "AI_TIMEOUT"
+                            ? "Nhà cung cấp AI phản hồi quá thời gian cho phép."
+                            : reason === "AI_TEMPORARILY_UNAVAILABLE"
+                                ? "Nhà cung cấp AI đang quá tải hoặc tạm thời không khả dụng."
+                                : "Nhà cung cấp AI chưa sẵn sàng hoặc không trả về dữ liệu hợp lệ.";
+                fallbackReason = validationError;
+                break;
             }
             validationError = validatePlan(data, sessions, new Set(catalog.map((item) => item.id))) ?? "";
             if (!validationError)
                 break;
         }
         if (!data || validationError) {
-            return res.status(502).json({
-                message: `AI chưa tạo được kế hoạch hợp lệ sau 2 lần kiểm tra. ${validationError}`,
-                data: { vectorSearch, ranking: vectorSearch ? "pgvector-cosine" : "rule-engine", activeLimitations: rules.activeLimitations },
-            });
+            generationMode = "rule-engine-fallback";
+            fallbackReason = fallbackReason || validationError || "AI không trả về giáo án hợp lệ.";
+            data = (0, workout_fallback_1.buildRuleEngineFallback)({ sessions, goal, catalog, limitations });
+            validationError = validatePlan(data, sessions, new Set(catalog.map((item) => item.id))) ?? "";
+            if (validationError) {
+                return res.status(422).json({ message: `Rule Engine không thể tạo giáo án hợp lệ. ${validationError}` });
+            }
         }
         const names = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
         const plan = await prisma_1.prisma.$transaction(async (tx) => {
@@ -397,7 +413,7 @@ exports.workoutsRoutes.post("/", async (req, res) => {
                     equipment,
                     preferences: preferences || null,
                     notes: text(data?.safetyNote) || null,
-                    aiModel: MODEL,
+                    aiModel: generationMode === "ai" ? MODEL : "Rule Engine (dự phòng)",
                 },
             });
             for (let index = 0; index < data.days.length; index += 1) {
@@ -455,6 +471,8 @@ exports.workoutsRoutes.post("/", async (req, res) => {
                 summary: text(data.summary),
                 rationale: text(data.rationale),
                 safetyNote: text(data.safetyNote),
+                generationMode,
+                fallbackReason: generationMode === "rule-engine-fallback" ? fallbackReason : null,
                 exerciseCount: plan.days.reduce((total, day) => total + day.exercises.length, 0),
                 retrieval: {
                     vectorSearch,

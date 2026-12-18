@@ -46,6 +46,7 @@ type Metrics = {
         newLeads: number;
         dueFollowUps: number;
         inactive14Days: number;
+        overdueActivities: number;
     };
     attendance: {
         today: number;
@@ -162,9 +163,10 @@ export function DashboardPage() {
 
     const stats = [
         {
-            label: "Hội viên",
+            label: "Tổng hội viên",
             value: metrics.members.total.toLocaleString("vi-VN"),
             change: `${metrics.members.active} đang hoạt động`,
+            changeTone: "neutral" as const,
             icon: Users,
             href: "/members",
         },
@@ -172,6 +174,7 @@ export function DashboardPage() {
             label: "Check-in hôm nay",
             value: metrics.today.checkIns.toLocaleString("vi-VN"),
             change: `${metrics.attendance.last7Days} lượt / 7 ngày`,
+            changeTone: "neutral" as const,
             icon: QrCode,
             href: "/checkin",
         },
@@ -179,13 +182,15 @@ export function DashboardPage() {
             label: "Doanh thu tháng",
             value: money(metrics.finance.monthRevenue),
             change: `${metrics.today.paidTransactions} giao dịch hôm nay`,
+            changeTone: "neutral" as const,
             icon: CreditCard,
             href: "/payments",
         },
         {
-            label: "Cần follow-up",
+            label: "Follow-up đến hạn",
             value: metrics.crm.dueFollowUps.toLocaleString("vi-VN"),
-            change: "Cần xử lý",
+            change: metrics.crm.dueFollowUps > 0 ? "Cần xử lý" : "Không có việc quá hạn",
+            changeTone: metrics.crm.dueFollowUps > 0 ? "warning" as const : "positive" as const,
             icon: UserRoundPlus,
             href: "/crm",
         },
@@ -210,7 +215,7 @@ export function DashboardPage() {
             <div className="px-5 pb-8 md:px-8">
                 <div className="mb-6">
                     <h3 className="text-xl font-bold">
-                        Chào buổi sáng, {user?.fullName?.trim() || "bạn"} 👋
+                        Xin chào, {user?.fullName?.trim() || "bạn"} 👋
                     </h3>
                     <p className="mt-1 text-sm text-[#667085]">Tổng quan hệ thống</p>
                 </div>
@@ -218,13 +223,34 @@ export function DashboardPage() {
                 <section>
                     <div className="mb-3 flex items-center justify-between">
                         <h2 className="text-sm font-bold uppercase tracking-wide text-[#667085]">
-                            Hôm nay
+                            Chỉ số điều hành
                         </h2>
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         {stats.map((s) => (
                             <StatCard key={s.label} {...s} />
+                        ))}
+                    </div>
+                </section>
+
+                <section className="mt-5">
+                    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                        <h2 className="text-sm font-bold uppercase tracking-wide text-[#667085]">Hoạt động hôm nay</h2>
+                        <span className="text-xs text-[var(--muted)]">Số liệu phát sinh trong ngày theo giờ Việt Nam</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                        {[
+                            { label: "Doanh thu đã thu", value: money(metrics.today.revenue), detail: `${metrics.today.paidTransactions} giao dịch PAID` },
+                            { label: "Hội viên mới", value: metrics.today.newMembers.toLocaleString("vi-VN"), detail: "Hồ sơ tạo hôm nay" },
+                            { label: "Lượt check-in", value: metrics.today.checkIns.toLocaleString("vi-VN"), detail: "Lượt hợp lệ hôm nay" },
+                            { label: "Lead mới", value: metrics.today.newLeads.toLocaleString("vi-VN"), detail: "Lead tạo hôm nay" },
+                        ].map((item) => (
+                            <div key={item.label} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                                <div className="text-xs font-medium text-[var(--muted)]">{item.label}</div>
+                                <div className="mt-2 break-words text-lg font-bold tabular-nums">{item.value}</div>
+                                <div className="mt-1 text-[11px] text-[var(--muted)]">{item.detail}</div>
+                            </div>
                         ))}
                     </div>
                 </section>
@@ -258,6 +284,12 @@ export function DashboardPage() {
                                 icon={UserRoundPlus}
                                 title={`${metrics.crm.dueFollowUps} Lead cần follow-up`}
                                 detail="Đến hạn liên hệ"
+                            />
+                            <Action
+                                href="/crm"
+                                icon={CalendarClock}
+                                title={`${metrics.crm.overdueActivities} hoạt động CRM quá hạn`}
+                                detail="Công việc chăm sóc chưa hoàn tất"
                             />
                         </div>
                     </section>
@@ -329,7 +361,7 @@ export function DashboardPage() {
                             </div>
 
                             <div className="flex justify-between text-sm">
-                                <span className="text-[#667085]">Còn phải thu</span>
+                                <span className="text-[#667085]">Giao dịch đang chờ ({metrics.finance.pendingTransactions})</span>
                                 <strong>{money(metrics.finance.pendingAmount)}</strong>
                             </div>
                         </div>

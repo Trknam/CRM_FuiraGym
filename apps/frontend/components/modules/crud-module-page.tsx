@@ -47,6 +47,7 @@ type Props = {
     seed: CrudItem[];
     columns: string[];
     columnLabels?: Record<string, string>;
+    tableMinWidth?: number;
     readOnly?: boolean;
     canCreate?: boolean;
     canUpdate?: boolean;
@@ -62,6 +63,7 @@ type Props = {
         method?: "POST" | "PATCH";
         icon?: ReactNode;
         confirmMessage?: string;
+        hideWhenStatuses?: string[];
     };
     onCreate?: (values: Record<string, string | number>) => Promise<CrudItem | void>;
     createResult?: ReactNode;
@@ -132,6 +134,7 @@ export function CrudModulePage({
     seed,
     columns,
     columnLabels = {},
+    tableMinWidth,
     readOnly = false,
     canCreate = !readOnly,
     canUpdate = !readOnly,
@@ -155,6 +158,7 @@ export function CrudModulePage({
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const [notice, setNotice] = useState("");
     const [loadError, setLoadError] = useState("");
     const [fieldOptions, setFieldOptions] = useState<
         Record<string, { value: string; label: string; description?: string }[]>
@@ -240,6 +244,9 @@ export function CrudModulePage({
         );
     }, [items, query]);
 
+    const canBulkSelect = (item: CrudItem) =>
+        moduleKey !== "payments" || !String(item.note ?? "").startsWith("RENEWAL:");
+
     const toggleSelection = (id: string) => {
         setSelectedIds((current) =>
             current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
@@ -247,7 +254,7 @@ export function CrudModulePage({
     };
 
     const toggleSelectAll = () => {
-        const ids = filtered.map((item) => item.id);
+        const ids = filtered.filter(canBulkSelect).map((item) => item.id);
         setSelectedIds((current) =>
             ids.length > 0 && ids.every((id) => current.includes(id))
                 ? current.filter((id) => !ids.includes(id))
@@ -329,6 +336,7 @@ export function CrudModulePage({
     async function runRowAction(item: CrudItem) {
         if (rowAction?.confirmMessage && !window.confirm(rowAction.confirmMessage)) return;
         setError("");
+        setNotice("");
         try {
             const response = await fetch(rowAction!.endpoint.replace(":id", item.id), {
                 method: rowAction!.method ?? "POST",
@@ -345,8 +353,32 @@ export function CrudModulePage({
             } else {
                 await loadItems();
             }
+            setNotice(result.message || "Đã thực hiện thao tác thành công.");
         } catch (err) {
             setError(err instanceof Error ? err.message : "Không thể thực hiện thao tác.");
+        }
+    }
+
+    async function cancelRenewalInvoice(item: CrudItem) {
+        if (!window.confirm("Hủy hóa đơn gia hạn đang chờ thanh toán? Hóa đơn sẽ được giữ trong lịch sử và gói hội viên không bị thay đổi.")) return;
+        setError("");
+        try {
+            const response = await fetch(apiPath, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: item.id, status: "Đã hủy" }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message || "Không thể hủy hóa đơn gia hạn.");
+            if (result.data) {
+                setItems((current) => current.map((currentItem) =>
+                    currentItem.id === item.id ? result.data as CrudItem : currentItem,
+                ));
+            } else {
+                await loadItems();
+            }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Không thể hủy hóa đơn gia hạn.");
         }
     }
 
@@ -466,6 +498,7 @@ export function CrudModulePage({
                     </div>
                 )}
                 {error && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+                {notice && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
                 <section className="card overflow-hidden">
                     <div className="flex flex-col gap-3 border-b border-[var(--border)] p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex flex-1 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 sm:max-w-md">
@@ -494,7 +527,7 @@ export function CrudModulePage({
                                         {selectionMode ? "Đang chọn nhiều" : "Chọn nhiều"}
                                     </button>
                                     {bulkMenuOpen && (
-                                        <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-xl border border-[var(--border)] bg-white p-1 shadow-lg">
+                                        <div className="absolute right-0 top-full z-10 mt-2 w-48 rounded-xl border border-[var(--border)] bg-white p-1 shadow-lg">
                                             <button
                                                 type="button"
                                                 className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--surface-subtle)]"
@@ -557,6 +590,7 @@ export function CrudModulePage({
                         </div>
                     </div>
                     <div className="overflow-x-auto">
+                        <p className="border-b border-[var(--border)] px-4 py-2 text-[11px] text-[var(--muted)] sm:hidden">Vuốt ngang bảng để xem thêm thông tin và các nút thao tác.</p>
                         {loading ? (
                             <div className="p-12 text-center text-sm text-[var(--muted)]">
                                 Đang tải dữ liệu...
@@ -564,7 +598,10 @@ export function CrudModulePage({
                         ) : loadError ? (
                             <div className="p-12 text-center text-sm text-red-700">Không thể hiển thị danh sách do lỗi tải dữ liệu. Hãy thử tải lại ở thông báo phía trên.</div>
                         ) : (
-                            <table className="w-full min-w-[760px] text-left text-sm">
+                            <table
+                                className="w-full min-w-[760px] text-left text-sm"
+                                style={tableMinWidth ? { minWidth: `${tableMinWidth}px` } : undefined}
+                            >
                                 <thead className="bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
                                     <tr>
                                         {selectionMode && (
@@ -573,8 +610,8 @@ export function CrudModulePage({
                                                     type="checkbox"
                                                     aria-label="Chọn tất cả"
                                                     checked={
-                                                        filtered.length > 0 &&
-                                                        filtered.every((item) =>
+                                                        filtered.some(canBulkSelect) &&
+                                                        filtered.filter(canBulkSelect).every((item) =>
                                                             selectedIds.includes(item.id),
                                                         )
                                                     }
@@ -606,6 +643,7 @@ export function CrudModulePage({
                                                             displayFieldValue(item, columns[0])
                                                         }
                                                         checked={selectedIds.includes(item.id)}
+                                                        disabled={!canBulkSelect(item)}
                                                         onChange={() => toggleSelection(item.id)}
                                                     />
                                                 </td>
@@ -643,7 +681,9 @@ export function CrudModulePage({
                                                             </Link>
                                                         )}
                                                         {!readOnly && rowAction &&
-                                                            item.status === "Chờ thanh toán" && (
+                                                            (rowAction.hideWhenStatuses
+                                                                ? !rowAction.hideWhenStatuses.includes(String(item.status ?? ""))
+                                                                : item.status === "Chờ thanh toán") && (
                                                                 <button
                                                                     aria-label={rowAction.label}
                                                                     className="btn btn-primary !p-2"
@@ -654,6 +694,20 @@ export function CrudModulePage({
                                                                     {rowAction.icon ?? (
                                                                         <Check size={15} />
                                                                     )}
+                                                                </button>
+                                                            )}
+                                                        {!readOnly && moduleKey === "payments" &&
+                                                            String(item.note ?? "").startsWith("RENEWAL:") &&
+                                                            item.status === "Chờ thanh toán" &&
+                                                            !String(item.note ?? "").includes("|MEMBER_REPORTED_PAID:") && (
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label="Hủy hóa đơn gia hạn"
+                                                                    title="Hủy hóa đơn gia hạn"
+                                                                    className="btn btn-danger !px-3 !py-2 text-xs"
+                                                                    onClick={() => void cancelRenewalInvoice(item)}
+                                                                >
+                                                                    Hủy hóa đơn
                                                                 </button>
                                                             )}
                                                         {canUpdate && !readOnly && (moduleKey !== "payments" ||
@@ -668,7 +722,8 @@ export function CrudModulePage({
                                                             </button>
                                                         )}
                                                         {canDelete && !readOnly && (moduleKey !== "payments" ||
-                                                            item.status !== "Đã thanh toán") && (
+                                                            (item.status !== "Đã thanh toán" &&
+                                                                !String(item.note ?? "").startsWith("RENEWAL:"))) && (
                                                             <button
                                                                 aria-label={removeActionLabel}
                                                                 className="btn btn-danger !p-2"

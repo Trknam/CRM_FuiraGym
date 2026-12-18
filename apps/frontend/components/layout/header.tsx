@@ -10,7 +10,7 @@ export function Header() {
     const isMember = user.role === "MEMBER";
 
     return (
-        <header className={`sticky top-0 z-20 flex min-h-[64px] items-center justify-between border-b border-[#e8ebf2] bg-white/95 px-3 backdrop-blur sm:min-h-[72px] sm:px-5 md:px-8 ${isMember ? "" : "md:static"}`}>
+        <header className={`sticky top-0 z-40 flex min-h-[64px] items-center justify-between border-b border-[#e8ebf2] bg-white/95 px-3 backdrop-blur sm:min-h-[72px] sm:px-5 md:px-8 ${isMember ? "" : "md:relative"}`}>
             <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wide text-[#98a2b3]">
                     {isMember ? "FuiraGym" : "FuiraCRM"}

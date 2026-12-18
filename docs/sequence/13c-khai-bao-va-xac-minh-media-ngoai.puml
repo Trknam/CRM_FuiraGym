@@ -1,0 +1,52 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - KHAI BÁO VÀ ADMIN XÁC MINH MEDIA NGOÀI
+autonumber
+actor "Admin / Staff" as Staff
+actor "Admin" as Admin
+boundary "Giao diện kho bài tập" as UI
+boundary "Giao diện xác minh media" as RightsUI
+control "Exercises Routes" as Exercises
+entity "ExerciseMedia" as Media
+database "PostgreSQL" as DB
+
+Staff -> UI: Nhập URL, nguồn và giấy phép
+UI -> Exercises: POST /api/exercises/:id/media/external
+Exercises -> Exercises: Kiểm tra URL, loại media và nguồn
+Exercises -> Media: Tạo media EXTERNAL, UNVERIFIED
+Media -> DB: Lưu metadata
+DB --> Exercises: Media chờ xác minh
+Exercises --> UI: Trả trạng thái UNVERIFIED
+UI --> Staff: Hiển thị đang chờ Admin xác minh
+Admin -> RightsUI: Mở danh sách chờ xác minh
+Admin -> RightsUI: Chọn xác minh hoặc từ chối
+RightsUI -> Exercises: PATCH /media/:mediaId/verification
+Exercises -> DB: Kiểm tra quyền settings.update
+alt Được phép xác minh
+    Exercises -> Media: Cập nhật VERIFIED hoặc REJECTED
+    Media -> DB: Lưu rightsStatus và verifiedAt
+    DB --> Exercises: Kết quả xác minh
+    Exercises --> RightsUI: Trả trạng thái media
+    RightsUI --> Admin: Hiển thị kết quả
+else Không đủ quyền
+    Exercises --> RightsUI: 403 - Forbidden
+    RightsUI --> Admin: Thông báo không có quyền
+end
+@enduml

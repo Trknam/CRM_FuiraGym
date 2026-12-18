@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - ADMIN KHÓA TÀI KHOẢN
+autonumber
+
+actor "Admin" as Admin
+boundary "Giao diện tài khoản" as UI
+control "Users Routes" as Users
+entity "User" as User
+database "PostgreSQL" as DB
+control "Activity Service" as Activity
+
+Admin -> UI: Chọn khóa tài khoản
+UI -> Users: DELETE /api/users
+Users -> DB: Kiểm tra tài khoản mục tiêu
+
+alt Tự khóa hoặc khóa Admin cuối cùng
+    Users --> UI: Từ chối thao tác
+    UI --> Admin: Hiển thị cảnh báo
+else Được phép khóa
+    Users -> User: Đặt isActive=false
+    User -> DB: Lưu trạng thái khóa mềm
+    DB --> Users: Đã cập nhật
+    Users -> Activity: Ghi AuditLog
+    Users --> UI: Thông báo khóa thành công
+    UI --> Admin: Cập nhật trạng thái tài khoản
+end
+@enduml

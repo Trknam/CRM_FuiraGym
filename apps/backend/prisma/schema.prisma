@@ -89,6 +89,12 @@ model User {
   auditLogs      AuditLog[]
   notifications  Notification[]
   uploadedExerciseMedia ExerciseMedia[] @relation("ExerciseMediaUploader")
+  assignedCrmActivities CrmActivity[] @relation("CrmActivityAssignee")
+  trainerAssignmentsMade TrainerAssignment[] @relation("TrainerAssignmentAssignedBy")
+  trainerSessionsCreated TrainerSession[] @relation("TrainerSessionCreatedBy")
+  supportConversationsCreated SupportConversation[] @relation("SupportConversationCreator")
+  supportConversationsAssigned SupportConversation[] @relation("SupportConversationAssignee")
+  supportMessages SupportMessage[]
   member         Member?         @relation(fields: [memberId], references: [id], onDelete: SetNull)
 
   @@index([role])
@@ -116,8 +122,11 @@ model Branch {
   crmActivities CrmActivity[]
   settings      GymSetting[]
   trainers      Trainer[]
+  trainerAssignments TrainerAssignment[]
+  trainerSessions TrainerSession[]
   workoutPlans  WorkoutPlan[]
   auditLogs     AuditLog[]
+  supportConversations SupportConversation[]
 
   @@index([isActive])
 }
@@ -157,6 +166,7 @@ model Member {
   fullName    String
   phone       String
   email       String?
+  smsNotificationConsent Boolean @default(false)
   dateOfBirth DateTime?
   address     String?
   status      MemberStatus @default(ACTIVE)
@@ -172,6 +182,10 @@ model Member {
   crmActivities CrmActivity[]
   workoutPlans  WorkoutPlan[]
   user          User?
+  trainerAssignments TrainerAssignment[]
+  trainerSessions TrainerSession[]
+  convertedFromLead Lead? @relation("LeadConvertedMember")
+  supportConversations SupportConversation[]
 
   @@index([branchId])
   @@index([status])
@@ -209,6 +223,8 @@ model Membership {
   status    MembershipStatus @default(ACTIVE)
   note      String?
   renewalReminderSentAt DateTime?
+  renewalEmailSentAt DateTime?
+  renewalSmsSentAt DateTime?
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 
@@ -308,7 +324,11 @@ model Lead {
   phone          String
   email          String?
   source         String?
+  sourceDetail   String?
+  sourceCampaign String?
   status         LeadStatus @default(NEW)
+  convertedAt    DateTime?
+  convertedMemberId String? @unique
   nextFollowUpAt DateTime?
   note           String?
   createdById    String?
@@ -320,10 +340,13 @@ model Lead {
   createdBy     User?         @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy     User?         @relation("LeadUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   crmActivities CrmActivity[]
+  convertedMember Member? @relation("LeadConvertedMember", fields: [convertedMemberId], references: [id], onDelete: SetNull)
 
   @@index([branchId])
   @@index([status])
   @@index([nextFollowUpAt])
+  @@index([source, createdAt])
+  @@index([convertedAt])
 }
 
 model Trainer {
@@ -340,6 +363,9 @@ model Trainer {
   updatedAt  DateTime @updatedAt
 
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assignments TrainerAssignment[]
+  sessions TrainerSession[]
+  workoutPlans WorkoutPlan[]
 
   @@index([branchId])
   @@index([isActive])
@@ -360,14 +386,25 @@ enum CrmActivityStatus {
   DONE
 }
 
+enum CrmPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
 model CrmActivity {
   id          String            @id @default(cuid())
   branchId    String
   memberId    String?
   leadId      String?
   createdById String?
+  assignedToId String?
   type        CrmActivityType
   note        String?
+  priority    CrmPriority       @default(NORMAL)
+  outcome     String?
+  nextAction  String?
   status      CrmActivityStatus @default(PENDING)
   scheduledAt DateTime?
   createdAt   DateTime          @default(now())
@@ -377,11 +414,133 @@ model CrmActivity {
   member    Member? @relation(fields: [memberId], references: [id], onDelete: SetNull)
   lead      Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
   createdBy User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  assignedTo User?  @relation("CrmActivityAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
 
   @@index([branchId, status])
   @@index([memberId])
   @@index([leadId])
   @@index([scheduledAt])
+  @@index([assignedToId, status, scheduledAt])
+  @@index([priority, status])
+}
+
+enum SupportConversationStatus {
+  OPEN
+  WAITING
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model SupportConversation {
+  id          String @id @default(cuid())
+  branchId    String
+  memberId    String
+  createdById String
+  assignedToId String?
+  crmActivityId String? @unique
+  subject     String
+  category    String @default("GENERAL")
+  status      SupportConversationStatus @default(OPEN)
+  lastMessageAt DateTime @default(now())
+  resolvedAt DateTime?
+  closedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  createdBy User @relation("SupportConversationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assignedTo User? @relation("SupportConversationAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages SupportMessage[]
+
+  @@index([branchId, status, lastMessageAt])
+  @@index([memberId, lastMessageAt])
+  @@index([assignedToId, status, lastMessageAt])
+}
+
+model SupportMessage {
+  id             String @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String @db.VarChar(4000)
+  readAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  conversation SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender User @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId, readAt])
+}
+
+enum TrainerAssignmentStatus {
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+enum TrainerSessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model TrainerAssignment {
+  id           String                  @id @default(cuid())
+  branchId     String
+  trainerId    String
+  memberId     String
+  assignedById String?
+  status       TrainerAssignmentStatus @default(ACTIVE)
+  startedAt    DateTime                @default(now())
+  endedAt      DateTime?
+  note         String?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  branch     Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  trainer    Trainer @relation(fields: [trainerId], references: [id], onDelete: Restrict)
+  member     Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  assignedBy User? @relation("TrainerAssignmentAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  sessions   TrainerSession[]
+
+  @@index([branchId, status])
+  @@index([trainerId, status])
+  @@index([memberId, status, startedAt])
+  @@index([assignedById])
+}
+
+model TrainerSession {
+  id              String               @id @default(cuid())
+  branchId        String
+  trainerId       String
+  memberId        String
+  assignmentId    String?
+  workoutPlanId   String?
+  createdById     String?
+  title           String
+  note            String?
+  scheduledStart  DateTime
+  scheduledEnd    DateTime
+  status          TrainerSessionStatus @default(SCHEDULED)
+  completedAt     DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  branch      Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  trainer     Trainer @relation(fields: [trainerId], references: [id], onDelete: Restrict)
+  member      Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  assignment  TrainerAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  workoutPlan WorkoutPlan? @relation(fields: [workoutPlanId], references: [id], onDelete: SetNull)
+  createdBy   User? @relation("TrainerSessionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([branchId, scheduledStart, status])
+  @@index([trainerId, scheduledStart, status])
+  @@index([memberId, scheduledStart, status])
+  @@index([assignmentId])
+  @@index([workoutPlanId])
 }
 
 model Exercise {
@@ -471,6 +630,7 @@ model WorkoutPlan {
   branchId        String
   memberId        String
   createdById     String?
+  trainerId       String?
   goal            String
   level           String
   sessionsPerWeek Int
@@ -486,10 +646,13 @@ model WorkoutPlan {
   branch    Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
   member    Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
   createdBy User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  trainer   Trainer?     @relation(fields: [trainerId], references: [id], onDelete: SetNull)
   days      WorkoutDay[]
+  trainerSessions TrainerSession[]
 
   @@index([branchId, createdAt])
   @@index([memberId, createdAt])
+  @@index([trainerId, createdAt])
 }
 
 model WorkoutDay {

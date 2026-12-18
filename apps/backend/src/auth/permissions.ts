@@ -7,7 +7,7 @@ export type Permission =
   | "payment.read" | "payment.create" | "payment.update" | "payment.delete"
   | "package.read" | "package.create" | "package.update" | "package.delete"
   | "checkin.read" | "checkin.create" | "checkin.update" | "checkin.delete"
-  | "trainer.read" | "trainer.create" | "trainer.update" | "trainer.delete"
+  | "trainer.read" | "trainer.create" | "trainer.update" | "trainer.delete" | "trainer.assign" | "trainer.session.manage"
   | "exercise.read" | "exercise.create" | "exercise.update" | "exercise.delete"
   | "workout.read" | "workout.generate" | "report.read" | "settings.read" | "settings.update";
 
@@ -19,7 +19,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     "member.read","member.create","member.update","member.delete","lead.read","lead.create","lead.update","lead.delete",
     "crm.read","crm.create","crm.update","crm.delete","payment.read","payment.create","payment.update","payment.delete",
     "package.read","package.create","package.update","package.delete","checkin.read","checkin.create","checkin.update","checkin.delete",
-    "trainer.read","trainer.create","trainer.update","trainer.delete","exercise.read","exercise.create","exercise.update","exercise.delete",
+    "trainer.read","trainer.create","trainer.update","trainer.delete","trainer.assign","trainer.session.manage","exercise.read","exercise.create","exercise.update","exercise.delete",
     "workout.read","workout.generate","report.read","settings.read","settings.update",
   ],
   BRANCH_MANAGER: [
@@ -28,7 +28,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     "lead.read","lead.create","lead.update","lead.delete",
     "crm.read","crm.create","crm.update","crm.delete",
     "payment.read","payment.create","payment.update","package.read",
-    "checkin.read","checkin.create","trainer.read","exercise.read",
+    "checkin.read","checkin.create","trainer.read","trainer.assign","trainer.session.manage","exercise.read",
     "workout.read","workout.generate",
   ],
   STAFF: [
@@ -39,7 +39,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
     "payment.read","payment.create","payment.update",
     "package.read",
     "checkin.read","checkin.create",
-    "trainer.read",
+    "trainer.read","trainer.assign","trainer.session.manage",
     "exercise.read","exercise.create","exercise.update",
     "workout.read","workout.generate",
   ],

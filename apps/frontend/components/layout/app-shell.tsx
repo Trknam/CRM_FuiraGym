@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 import { useAuth } from "@/components/auth/auth-context";
+import { HelpWidget } from "@/components/support/help-widget";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -41,7 +42,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <div className="min-h-screen md:ml-[250px]">
         <Header />
-        <main className={user.role === "MEMBER" ? "pb-24 md:pb-0" : ""}>{children}</main>
+        <main className={user.role === "MEMBER" ? "pb-24 md:pb-0" : "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"}>{children}</main>
+        <HelpWidget />
       </div>
     </div>
   );

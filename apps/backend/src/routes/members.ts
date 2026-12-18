@@ -198,6 +198,9 @@ membersRoutes.get("/:id", async (req, res) => {
     const member = await prisma.member.findFirst({
       where: { id: String(req.params.id), branchId },
       include: {
+        convertedFromLead: {
+          select: { id: true, source: true, sourceDetail: true, sourceCampaign: true, createdAt: true, convertedAt: true },
+        },
         memberships: {
           orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
           include: { package: true, payments: { select: { amount: true, status: true } } },
@@ -219,12 +222,21 @@ membersRoutes.get("/:id", async (req, res) => {
           fullName: member.fullName,
           phone: member.phone,
           email: member.email,
+          smsNotificationConsent: member.smsNotificationConsent,
           dateOfBirth: member.dateOfBirth,
           address: member.address,
           status: member.status,
           joinedAt: member.joinedAt,
           createdAt: member.createdAt,
           updatedAt: member.updatedAt,
+          leadSource: member.convertedFromLead ? {
+            id: member.convertedFromLead.id,
+            source: member.convertedFromLead.source,
+            sourceDetail: member.convertedFromLead.sourceDetail,
+            sourceCampaign: member.convertedFromLead.sourceCampaign,
+            createdAt: member.convertedFromLead.createdAt,
+            convertedAt: member.convertedFromLead.convertedAt,
+          } : null,
         },
         account: member.user,
         memberships: member.memberships,

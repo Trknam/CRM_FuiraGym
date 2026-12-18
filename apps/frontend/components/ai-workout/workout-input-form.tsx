@@ -73,7 +73,7 @@ export function WorkoutInputForm({ onGenerated, onError }: Props) {
         setLoading(true);
         onError("");
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 40000);
+        const timeout = setTimeout(() => controller.abort(), 95000);
         try {
             const response = await fetch("/api/workouts", {
                 method: "POST",
@@ -281,7 +281,7 @@ export function WorkoutInputForm({ onGenerated, onError }: Props) {
                         </>
                     )}
                 </button>
-                {loading && <p className="text-center text-xs text-[#667085]">Nếu AI quá tải, hệ thống sẽ tự thử lại một lần và thông báo rõ nếu không thể hoàn tất.</p>}
+                {loading && <p className="text-center text-xs text-[#667085]">Nếu dịch vụ AI quá tải, hệ thống sẽ tự chuyển sang Rule Engine để hoàn tất giáo án an toàn thay vì để yêu cầu thất bại.</p>}
             </div>
         </section>
     );

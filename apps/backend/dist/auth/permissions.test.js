@@ -33,10 +33,19 @@ const permissions_1 = require("./permissions");
     strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "report.read"), false);
     strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "package.create"), false);
     strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "trainer.update"), false);
+    strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "trainer.assign"), true);
+    strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "trainer.session.manage"), true);
     strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "exercise.create"), true);
     strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "exercise.update"), true);
     strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", "exercise.delete"), false);
     strict_1.default.equal((0, permissions_1.hasPermission)("BRANCH_MANAGER", "settings.update"), false);
+});
+(0, node_test_1.default)("chỉ Admin và Staff được phân công PT và quản lý lịch buổi tập", () => {
+    for (const permission of ["trainer.assign", "trainer.session.manage"]) {
+        strict_1.default.equal((0, permissions_1.hasPermission)("SUPER_ADMIN", permission), true);
+        strict_1.default.equal((0, permissions_1.hasPermission)("STAFF", permission), true);
+        strict_1.default.equal((0, permissions_1.hasPermission)("MEMBER", permission), false);
+    }
 });
 (0, node_test_1.default)("ma trận quyền hồ sơ hội viên giữa Admin, Staff và Member", () => {
     const cases = [

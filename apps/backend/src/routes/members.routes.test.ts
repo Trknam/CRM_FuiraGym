@@ -354,7 +354,11 @@ testCase("Member Portal GET resolves each account only to its own linked member 
     return makeMember(where.id);
   });
   stub(t, prisma.trainer, "findMany", async () => []);
+  stub(t, prisma.trainerAssignment, "findFirst", async () => null);
+  stub(t, prisma.trainerSession, "findMany", async () => []);
   stub(t, prisma.exercise, "findMany", async () => []);
+  stub(t, prisma.gymPackage, "findMany", async () => []);
+  stub(t, prisma.crmActivity, "findMany", async () => []);
   stub(t, prisma.notification, "findMany", async () => []);
 
   await requestPortalApp(async (url) => {
@@ -399,7 +403,11 @@ testCase("Member Portal loads only the data required by the requested section", 
     return makeMember();
   });
   stub(t, prisma.trainer, "findMany", async () => []);
+  stub(t, prisma.trainerAssignment, "findFirst", async () => null);
+  stub(t, prisma.trainerSession, "findMany", async () => []);
   stub(t, prisma.exercise, "findMany", async () => []);
+  stub(t, prisma.gymPackage, "findMany", async () => []);
+  stub(t, prisma.crmActivity, "findMany", async () => []);
   stub(t, prisma.notification, "findMany", async () => {
     notificationSections.push(currentSection);
     return [];
@@ -482,6 +490,7 @@ testCase("Member Portal profile PATCH writes only the authenticated member and i
           status: "INACTIVE",
           branchId: "forged-branch",
           memberCode: "FORGED-CODE",
+          ...(account === "a" ? { smsNotificationConsent: true } : {}),
         }),
       });
       assert.equal(response.status, 200);
@@ -490,12 +499,14 @@ testCase("Member Portal profile PATCH writes only the authenticated member and i
 
   assert.deepEqual(memberWrites.map((write) => write.where.id), ["member-a", "member-b"]);
   assert.deepEqual(userWrites.map((write) => write.where.id), ["user-a", "user-b"]);
-  for (const write of memberWrites) {
-    assert.deepEqual(Object.keys(write.data).sort(), ["email", "fullName", "phone"]);
+  for (const [index, write] of memberWrites.entries()) {
+    assert.deepEqual(Object.keys(write.data).sort(), index === 0 ? ["email", "fullName", "phone", "smsNotificationConsent"] : ["email", "fullName", "phone"]);
     assert.equal(write.data.status, undefined);
     assert.equal(write.data.branchId, undefined);
     assert.equal(write.data.memberCode, undefined);
   }
+  assert.equal(memberWrites[0].data.smsNotificationConsent, true);
+  assert.equal(memberWrites[1].data.smsNotificationConsent, undefined);
   for (const write of userWrites) {
     assert.deepEqual(Object.keys(write.data).sort(), ["email", "fullName", "phone"]);
   }

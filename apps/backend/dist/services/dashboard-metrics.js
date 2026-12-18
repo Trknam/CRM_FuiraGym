@@ -44,9 +44,9 @@ async function getDashboardMetrics(branchIds) {
     const months = Array.from({ length: 6 }, (_, index) => {
         const cursor = new Date(Date.UTC(currentVietnamDate.year, currentVietnamDate.month - 1 - 5 + index, 1));
         const { year, month } = vietnamParts(cursor);
-        return { date: vietnamBoundary(year, month, 1), label: `T${month}` };
+        return { date: vietnamBoundary(year, month, 1), label: `T${month}/${String(year).slice(-2)}` };
     });
-    const [totalMembers, activeMembershipRows, inactiveMembers, expiredMemberships, expiringMembershipRows, todayNewMembers, todayCheckIns, weekCheckIns, todayRevenue, monthRevenue, allTimeRevenue, pendingPayments, todayNewLeads, dueFollowUps, inactiveMemberCandidates, recentMembers, revenuePayments,] = await Promise.all([
+    const [totalMembers, activeMembershipRows, inactiveMembers, expiredMemberships, expiringMembershipRows, todayNewMembers, todayCheckIns, weekCheckIns, todayRevenue, monthRevenue, allTimeRevenue, pendingPayments, todayNewLeads, dueFollowUps, overdueActivities, inactiveMemberCandidates, recentMembers, revenuePayments,] = await Promise.all([
         prisma_1.prisma.member.count({ where: branchFilter }),
         prisma_1.prisma.membership.findMany({
             where: { member: { ...branchFilter, status: "ACTIVE" }, status: "ACTIVE", startDate: { lte: now }, endDate: { gte: now } },
@@ -67,6 +67,7 @@ async function getDashboardMetrics(branchIds) {
         prisma_1.prisma.payment.aggregate({ where: { ...branchFilter, status: "PENDING" }, _sum: { amount: true }, _count: { _all: true } }),
         prisma_1.prisma.lead.count({ where: { ...branchFilter, createdAt: { gte: startOfToday, lt: startOfTomorrow } } }),
         prisma_1.prisma.lead.count({ where: { ...branchFilter, status: { in: ["NEW", "POTENTIAL"] }, nextFollowUpAt: { lte: now } } }),
+        prisma_1.prisma.crmActivity.count({ where: { ...branchFilter, status: "PENDING", scheduledAt: { lte: now } } }),
         prisma_1.prisma.member.findMany({
             where: {
                 ...branchFilter,
@@ -110,7 +111,7 @@ async function getDashboardMetrics(branchIds) {
         },
         members: { total: totalMembers, active: activeMemberIds.size, inactive: inactiveMembers, expiring7Days: expiringMemberIds.size, expired: expiredMemberships },
         finance: { monthRevenue: Number(monthRevenue._sum.amount ?? 0), allTimeRevenue: Number(allTimeRevenue._sum.amount ?? 0), pendingAmount: Number(pendingPayments._sum.amount ?? 0), pendingTransactions: pendingPayments._count._all },
-        crm: { newLeads: todayNewLeads, dueFollowUps, inactive14Days },
+        crm: { newLeads: todayNewLeads, dueFollowUps, inactive14Days, overdueActivities },
         attendance: { today: todayCheckIns, last7Days: weekCheckIns },
         recentMembers: recentMembers.map((member) => ({ id: member.id, name: member.fullName, phone: member.phone, packageName: member.memberships[0]?.package.name ?? "Chưa có gói", expiry: member.memberships[0]?.endDate ?? null })),
         revenueByMonth,

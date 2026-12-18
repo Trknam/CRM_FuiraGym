@@ -346,7 +346,11 @@ const memberCookie = (member) => `gymcrm_session=member-${member}`;
         return makeMember(where.id);
     });
     stub(t, prisma_1.prisma.trainer, "findMany", async () => []);
+    stub(t, prisma_1.prisma.trainerAssignment, "findFirst", async () => null);
+    stub(t, prisma_1.prisma.trainerSession, "findMany", async () => []);
     stub(t, prisma_1.prisma.exercise, "findMany", async () => []);
+    stub(t, prisma_1.prisma.gymPackage, "findMany", async () => []);
+    stub(t, prisma_1.prisma.crmActivity, "findMany", async () => []);
     stub(t, prisma_1.prisma.notification, "findMany", async () => []);
     await requestPortalApp(async (url) => {
         for (const [account, expectedId, expectedName] of [["a", "member-a", "Member A"], ["b", "member-b", "Member B"]]) {
@@ -390,7 +394,11 @@ const memberCookie = (member) => `gymcrm_session=member-${member}`;
         return makeMember();
     });
     stub(t, prisma_1.prisma.trainer, "findMany", async () => []);
+    stub(t, prisma_1.prisma.trainerAssignment, "findFirst", async () => null);
+    stub(t, prisma_1.prisma.trainerSession, "findMany", async () => []);
     stub(t, prisma_1.prisma.exercise, "findMany", async () => []);
+    stub(t, prisma_1.prisma.gymPackage, "findMany", async () => []);
+    stub(t, prisma_1.prisma.crmActivity, "findMany", async () => []);
     stub(t, prisma_1.prisma.notification, "findMany", async () => {
         notificationSections.push(currentSection);
         return [];
@@ -468,6 +476,7 @@ const memberCookie = (member) => `gymcrm_session=member-${member}`;
                     status: "INACTIVE",
                     branchId: "forged-branch",
                     memberCode: "FORGED-CODE",
+                    ...(account === "a" ? { smsNotificationConsent: true } : {}),
                 }),
             });
             strict_1.default.equal(response.status, 200);
@@ -475,12 +484,14 @@ const memberCookie = (member) => `gymcrm_session=member-${member}`;
     });
     strict_1.default.deepEqual(memberWrites.map((write) => write.where.id), ["member-a", "member-b"]);
     strict_1.default.deepEqual(userWrites.map((write) => write.where.id), ["user-a", "user-b"]);
-    for (const write of memberWrites) {
-        strict_1.default.deepEqual(Object.keys(write.data).sort(), ["email", "fullName", "phone"]);
+    for (const [index, write] of memberWrites.entries()) {
+        strict_1.default.deepEqual(Object.keys(write.data).sort(), index === 0 ? ["email", "fullName", "phone", "smsNotificationConsent"] : ["email", "fullName", "phone"]);
         strict_1.default.equal(write.data.status, undefined);
         strict_1.default.equal(write.data.branchId, undefined);
         strict_1.default.equal(write.data.memberCode, undefined);
     }
+    strict_1.default.equal(memberWrites[0].data.smsNotificationConsent, true);
+    strict_1.default.equal(memberWrites[1].data.smsNotificationConsent, undefined);
     for (const write of userWrites) {
         strict_1.default.deepEqual(Object.keys(write.data).sort(), ["email", "fullName", "phone"]);
     }

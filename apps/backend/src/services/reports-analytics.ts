@@ -110,7 +110,9 @@ function buildBuckets(range: ReportsDateRange) {
   }
   return keys.map((key) => ({
     key,
-    label: range.groupBy === "week" ? `Từ ${formatBucketLabel(key, "day")}` : formatBucketLabel(key, range.groupBy),
+    label: range.groupBy === "week"
+      ? `${formatBucketLabel(key, "day")}–${formatBucketLabel(dateKey(new Date(Math.min(addDays(vietnamMidnight(key), 6).getTime(), range.endExclusive.getTime() - DAY_MS))), "day")}`
+      : formatBucketLabel(key, range.groupBy),
     revenue: 0,
     newMembers: 0,
     checkIns: 0,
@@ -156,7 +158,9 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
     newMembers,
     validCheckIns,
     leads,
+    convertedLeadsInPeriod,
     crmActivities,
+    overdueCrmActivitiesCurrent,
     previousPaidPayments,
     previousNewMembers,
     previousCheckIns,
@@ -184,11 +188,17 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
     }),
     prisma.lead.findMany({
       where: { ...branchFilter, createdAt: { gte: range.start, lt: range.endExclusive } },
-      select: { createdAt: true, status: true, source: true },
+      select: { createdAt: true, status: true, source: true, sourceCampaign: true },
+    }),
+    prisma.lead.count({
+      where: { ...branchFilter, convertedAt: { gte: range.start, lt: range.endExclusive } },
     }),
     prisma.crmActivity.findMany({
       where: { ...branchFilter, createdAt: { gte: range.start, lt: range.endExclusive } },
       select: { createdAt: true, scheduledAt: true, status: true, type: true },
+    }),
+    prisma.crmActivity.count({
+      where: { ...branchFilter, status: "PENDING", scheduledAt: { lte: now } },
     }),
     prisma.payment.aggregate({
       where: { ...branchFilter, status: "PAID", paidAt: { gte: new Date(range.start.getTime() - (range.endExclusive.getTime() - range.start.getTime())), lt: range.start } },
@@ -248,7 +258,7 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
   const convertedLeads = leads.filter((lead) => lead.status === "CONVERTED").length;
   const pendingCrm = crmActivities.filter((activity) => activity.status === "PENDING").length;
   const completedCrm = crmActivities.filter((activity) => activity.status === "DONE").length;
-  const overdueCrm = crmActivities.filter((activity) => activity.status === "PENDING" && activity.scheduledAt && activity.scheduledAt <= now).length;
+  const overdueCrm = overdueCrmActivitiesCurrent;
 
   const weekdayCounts = new Map<string, number>();
   const hourCounts = new Map<number, number>();
@@ -273,9 +283,12 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
   };
   const pendingAmount = pendingPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
   const leadSourceCounts = new Map<string, number>();
+  const leadCampaignCounts = new Map<string, number>();
   for (const lead of leads) {
     const source = lead.source?.trim() || "Chưa phân loại";
     leadSourceCounts.set(source, (leadSourceCounts.get(source) ?? 0) + 1);
+    const campaign = lead.sourceCampaign?.trim() || "Không gắn chiến dịch";
+    leadCampaignCounts.set(campaign, (leadCampaignCounts.get(campaign) ?? 0) + 1);
   }
   const crmTypeLabels: Record<string, string> = {
     CALL: "Gọi điện", MESSAGE: "Nhắn tin", CONSULTATION: "Tư vấn",
@@ -330,6 +343,7 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
     },
     crm: {
       leadsCreated: leads.length,
+      convertedInPeriod: convertedLeadsInPeriod,
       convertedLeads,
       openLeads: leads.filter((lead) => lead.status === "NEW" || lead.status === "POTENTIAL").length,
       unqualifiedLeads: leads.filter((lead) => lead.status === "UNQUALIFIED").length,
@@ -339,16 +353,17 @@ export async function buildReportsAnalytics(branchIds: string[], range: ReportsD
       pendingActivities: pendingCrm,
       overdueActivitiesCurrent: overdueCrm,
       leadsBySource: [...leadSourceCounts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
+      leadsByCampaign: [...leadCampaignCounts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
       activitiesByType: [...crmTypeCounts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
       series: buckets.map(({ key, label, leads: value }) => ({ key, label, value })),
-      conversionRateBasis: "Lead được tạo trong kỳ, phân loại theo trạng thái hiện tại; schema chưa lưu thời điểm chuyển đổi riêng.",
+      conversionRateBasis: "Tỷ lệ theo nhóm Lead được tạo trong kỳ và đã chuyển đổi tính đến hiện tại. Chỉ số chuyển đổi trong kỳ dùng thời điểm convertedAt.",
     },
     generatedAt: new Date().toISOString(),
   };
 }
 
 function weekdayOrder(label: string) {
-  const order = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"];
-  const normalized = label.toLocaleLowerCase("vi-VN");
+  const order = ["thứ hai", "thứ ba", "thứ tư", "thứ năm", "thứ sáu", "thứ bảy", "chủ nhật"];
+  const normalized = label.toLocaleLowerCase("vi-VN").trim();
   return order.indexOf(normalized) < 0 ? order.length : order.indexOf(normalized);
 }

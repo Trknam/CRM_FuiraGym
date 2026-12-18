@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - SERVICE XỬ LÝ NGHIỆP VỤ VÀ DỮ LIỆU
+autonumber
+
+actor "Admin / Staff" as User
+control "Express Routes" as Routes
+control "Business Service" as Service
+database "PostgreSQL" as DB
+collections "Valkey Cache" as Cache
+
+User -> Routes: Gửi yêu cầu nghiệp vụ
+Routes -> Service: Gọi service tương ứng
+Service -> DB: Truy vấn hoặc cập nhật dữ liệu
+DB --> Service: Kết quả truy vấn
+
+opt Nghiệp vụ có sử dụng cache
+    Service -> Cache: Đọc cache
+    Cache --> Service: Dữ liệu cache
+    opt Dữ liệu thay đổi
+        Service -> Cache: Xóa cache liên quan
+        Cache --> Service: Xác nhận xóa
+    end
+end
+
+Service --> Routes: Kết quả nghiệp vụ
+Routes --> User: Trả dữ liệu hoặc trạng thái
+@enduml

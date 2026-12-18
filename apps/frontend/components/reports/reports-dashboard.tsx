@@ -19,9 +19,9 @@ type ReportData = {
     members: { series: SeriesItem[]; activeCurrent: number; expiringIn7Days: number; expiredMemberships: number; membersWithExpiredMemberships: number; inactiveOrBlocked: number };
     attendance: { series: SeriesItem[]; byWeekday: BreakdownItem[]; byHour: Array<{ label: string; hour: number; value: number }> };
     crm: {
-        leadsCreated: number; convertedLeads: number; openLeads: number; unqualifiedLeads: number; conversionRate: number;
+        leadsCreated: number; convertedLeads: number; convertedInPeriod: number; openLeads: number; unqualifiedLeads: number; conversionRate: number;
         activitiesCreated: number; completedActivities: number; pendingActivities: number; overdueActivitiesCurrent: number;
-        leadsBySource: BreakdownItem[]; activitiesByType: BreakdownItem[]; series: SeriesItem[]; conversionRateBasis: string;
+        leadsBySource: BreakdownItem[]; leadsByCampaign: BreakdownItem[]; activitiesByType: BreakdownItem[]; series: SeriesItem[]; conversionRateBasis: string;
     };
     generatedAt: string;
 };
@@ -30,10 +30,12 @@ const money = (value: number) => `${Math.round(value).toLocaleString("vi-VN")} �
 const count = (value: number) => value.toLocaleString("vi-VN");
 
 function localDate(date: Date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(date);
 }
 
 function formatDateVi(value: string) {
@@ -93,6 +95,7 @@ export function ReportsDashboard() {
             ["Check-in", "Lượt check-in hợp lệ", String(data.overview.validCheckIns)],
             ["CRM", "Lead tạo trong kỳ", String(data.crm.leadsCreated)],
             ["CRM", "Lead chuyển đổi theo trạng thái hiện tại", String(data.crm.convertedLeads)],
+            ["CRM", "Lead chuyển đổi trong kỳ", String(data.crm.convertedInPeriod)],
             ["CRM", "Tỷ lệ chuyển đổi phần trăm", String(data.crm.conversionRate)],
             ["CRM", "Hoạt động CRM tạo trong kỳ", String(data.crm.activitiesCreated)],
             ["CRM", "Hoạt động CRM đang chờ", String(data.crm.pendingActivities)],
@@ -105,6 +108,7 @@ export function ReportsDashboard() {
             ...data.attendance.byWeekday.map((item) => ["Check-in theo thứ", item.label, String(item.value)]),
             ...data.attendance.byHour.map((item) => ["Check-in theo giờ", item.label, String(item.value)]),
             ...data.crm.leadsBySource.map((item) => ["Lead theo nguồn", item.label, String(item.value)]),
+            ...data.crm.leadsByCampaign.map((item) => ["Lead theo chiến dịch", item.label, String(item.value)]),
             ...data.crm.activitiesByType.map((item) => ["Hoạt động CRM theo loại", item.label, String(item.value)]),
         ];
     }, [data]);
@@ -212,6 +216,7 @@ export function ReportsDashboard() {
                             <div className="mt-4 grid grid-cols-2 gap-3">
                                 <MiniMetric label="Lead mới" value={data.crm.leadsCreated} />
                                 <MiniMetric label="Đã chuyển đổi" value={data.crm.convertedLeads} />
+                                <MiniMetric label="Chuyển đổi trong kỳ" value={data.crm.convertedInPeriod} />
                                 <MiniMetric label="Đang theo đuổi" value={data.crm.openLeads} />
                                 <MiniMetric label="Không phù hợp" value={data.crm.unqualifiedLeads} />
                             </div>
@@ -228,7 +233,9 @@ export function ReportsDashboard() {
                         </div>
                     </section>
                     <section className="grid gap-5 lg:grid-cols-2">
+                        <TrendChart title="Lead mới theo thời gian" description="Số Lead được tạo trong từng ngày, tuần hoặc tháng" items={data.crm.series} />
                         <Breakdown title="Nguồn Lead" description="Số lượng Lead theo nguồn ghi nhận" items={data.crm.leadsBySource} />
+                        <Breakdown title="Lead theo chiến dịch" description="Đối chiếu số Lead được ghi nhận theo chiến dịch quảng cáo hoặc nội dung" items={data.crm.leadsByCampaign} />
                         <Breakdown title="Hoạt động CRM theo loại" description="Cơ cấu các hoạt động chăm sóc được tạo trong kỳ" items={data.crm.activitiesByType} />
                         <div className="card p-5">
                             <SectionTitle title="Tình trạng chăm sóc" detail="Các hoạt động được tạo trong kỳ, phân loại theo trạng thái hiện tại." />
@@ -268,6 +275,14 @@ function TrendChart({ title, description, items, format = "count" }: { title: st
     const max = Math.max(...items.map((item) => item.value), 1);
     const mid = max / 2;
     const valueLabel = (value: number) => format === "money" ? money(value) : count(Math.round(value));
+    const chartWidth = Math.max(560, items.length * 28);
+    const points = items.map((item, index) => ({
+        ...item,
+        x: items.length <= 1 ? 500 : 20 + index / (items.length - 1) * 960,
+        y: 176 - item.value / max * 156,
+    }));
+    const linePath = points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+    const areaPath = points.length ? `${linePath} L ${points[points.length - 1].x} 180 L ${points[0].x} 180 Z` : "";
     return <section className="card min-w-0 p-5">
         <SectionTitle title={title} detail={description} />
         {items.length ? <>
@@ -275,18 +290,43 @@ function TrendChart({ title, description, items, format = "count" }: { title: st
                 <div className="flex h-52 flex-col justify-between pb-1 text-right text-[10px] font-semibold tabular-nums text-[var(--muted)]">
                     <span>{valueLabel(max)}</span><span>{valueLabel(mid)}</span><span>0</span>
                 </div>
-                <div className="relative h-52 min-w-0 overflow-x-auto border-b border-[var(--border)]">
-                    <div className="pointer-events-none absolute inset-0 flex flex-col justify-between pb-1">
-                        <div className="border-t border-dashed border-[var(--border)]" />
-                        <div className="border-t border-dashed border-[var(--border)]" />
-                        <div className="border-t border-[var(--border)]" />
-                    </div>
-                    <div className="relative flex h-full min-w-[560px] items-end gap-1 px-1 sm:gap-2">
-                        {items.map((item) => <div key={item.key} className="group flex h-full min-w-[12px] flex-1 flex-col justify-end" title={`${item.label}: ${format === "money" ? money(item.value) : count(item.value)}`}>
-                            <div className="mb-1 truncate text-center text-[9px] font-semibold text-[var(--foreground)] opacity-0 transition group-hover:opacity-100">{format === "money" ? money(item.value) : count(item.value)}</div>
-                            <div className="w-full rounded-t-md bg-[var(--primary)]/75 transition group-hover:bg-[var(--primary)]" style={{ height: `${item.value > 0 ? Math.max(3, item.value / max * 88) : 1}%` }} />
-                        </div>)}
-                    </div>
+                <div className="min-w-0 overflow-x-auto">
+                    {format === "money" ? (
+                        <svg
+                            role="img"
+                            aria-label={`${title}: biểu đồ đường gồm ${items.length} mốc dữ liệu`}
+                            viewBox="0 0 1000 190"
+                            width={chartWidth}
+                            height="208"
+                            preserveAspectRatio="none"
+                            className="block border-b border-[var(--border)]"
+                        >
+                            <line x1="0" y1="20" x2="1000" y2="20" stroke="currentColor" opacity=".12" strokeDasharray="4 4" />
+                            <line x1="0" y1="98" x2="1000" y2="98" stroke="currentColor" opacity=".12" strokeDasharray="4 4" />
+                            <line x1="0" y1="180" x2="1000" y2="180" stroke="currentColor" opacity=".25" />
+                            <path d={areaPath} fill="var(--primary)" opacity=".10" />
+                            <path d={linePath} fill="none" stroke="var(--primary)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                            {points.map((point) => <g key={point.key}>
+                                <circle cx={point.x} cy={point.y} r="4" fill="var(--primary)" stroke="var(--surface)" strokeWidth="2" vectorEffect="non-scaling-stroke">
+                                    <title>{point.label}: {money(point.value)}</title>
+                                </circle>
+                            </g>)}
+                        </svg>
+                    ) : (
+                        <div className="relative h-52 min-w-[560px] border-b border-[var(--border)]">
+                            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between pb-1">
+                                <div className="border-t border-dashed border-[var(--border)]" />
+                                <div className="border-t border-dashed border-[var(--border)]" />
+                                <div className="border-t border-[var(--border)]" />
+                            </div>
+                            <div className="relative flex h-full items-end gap-1 px-1 sm:gap-2">
+                                {items.map((item) => <div key={item.key} className="group flex h-full min-w-[12px] flex-1 flex-col justify-end" title={`${item.label}: ${count(item.value)}`}>
+                                    <div className="mb-1 truncate text-center text-[9px] font-semibold text-[var(--foreground)] opacity-0 transition group-hover:opacity-100">{count(item.value)}</div>
+                                    <div role="img" aria-label={`${item.label}: ${count(item.value)}`} className="w-full rounded-t-md bg-[var(--primary)]/75 transition group-hover:bg-[var(--primary)]" style={{ height: `${item.value > 0 ? Math.max(3, item.value / max * 88) : 1}%` }} />
+                                </div>)}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
             <div className="mt-2 flex justify-between gap-2 pl-10 text-[10px] font-semibold text-[var(--muted)]"><span>{items[0].label}</span><span>{items[Math.floor((items.length - 1) / 2)]?.label}</span><span>{items[items.length - 1].label}</span></div>

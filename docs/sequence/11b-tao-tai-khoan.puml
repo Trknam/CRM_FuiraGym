@@ -1,0 +1,51 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - ADMIN TẠO TÀI KHOẢN
+autonumber
+
+actor "Admin" as Admin
+boundary "Giao diện tài khoản" as UI
+control "Users Routes" as Users
+entity "Member" as Member
+database "PostgreSQL" as DB
+control "Activity Service" as Activity
+
+Admin -> UI: Nhập thông tin và vai trò
+UI -> Users: POST /api/users
+Users -> Users: Kiểm tra dữ liệu, email, SĐT và mật khẩu
+
+alt Vai trò là Hội viên
+    Users -> Member: Kiểm tra hồ sơ liên kết
+    Member -> DB: Kiểm tra hồ sơ và tài khoản
+    DB --> Member: Kết quả kiểm tra
+    Member --> Users: Hồ sơ hợp lệ hoặc lỗi
+end
+
+alt Dữ liệu hợp lệ
+    Users -> DB: Tạo User ACTIVE
+    DB --> Users: Tài khoản mới
+    Users -> Activity: Ghi AuditLog
+    Users --> UI: 201 - Tạo thành công
+    UI --> Admin: Hiển thị tài khoản mới
+else Dữ liệu không hợp lệ
+    Users --> UI: 400 / 409 - Thông tin không hợp lệ
+    UI --> Admin: Hiển thị lỗi
+end
+@enduml

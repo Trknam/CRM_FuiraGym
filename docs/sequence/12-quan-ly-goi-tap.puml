@@ -1,81 +1,44 @@
 @startuml
 !theme plain
-title Sequence - Quản lý danh mục gói tập
-autonumber
 skinparam defaultFontName Arial
-skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 22
-skinparam sequenceActorFontSize 20
-skinparam sequenceParticipantFontSize 20
-skinparam sequenceMessageFontSize 19
-skinparam sequenceGroupFontSize 19
-skinparam sequenceNoteFontSize 18
-skinparam sequenceReferenceFontSize 18
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
 skinparam sequenceArrowThickness 2
 skinparam ParticipantBorderThickness 2
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - XEM DANH SÁCH GÓI TẬP
+autonumber
 
 actor "Admin / Staff" as Staff
-boundary "Giao diện quản lý gói tập" as UI
+boundary "Giao diện gói tập" as UI
 control "Packages Routes" as Packages
-entity "GymPackage" as Package
-database "PostgreSQL" as DB
 collections "Valkey Cache" as Cache
-control "Activity Service" as Activity
+database "PostgreSQL" as DB
 
 Staff -> UI: Mở danh sách gói tập
 UI -> Packages: GET /api/packages
-Packages -> Cache: Kiểm tra cache theo trạng thái
+Packages -> Cache: Kiểm tra cache danh mục
+
 alt Có cache
     Cache --> Packages: Danh sách gói
 else Cache miss
     Packages -> DB: Truy vấn gói ACTIVE / INACTIVE
     DB --> Packages: Danh sách gói
     Packages -> Cache: Lưu cache (TTL 60 giây)
-end
-Packages --> UI: Trả danh sách
-UI --> Staff: Hiển thị gói tập
-
-alt Tạo gói tập
-    Staff -> UI: Nhập tên, thời hạn và giá
-    UI -> Packages: POST /api/packages
-    Packages -> Packages: Kiểm tra tên, durationDays và price
-    alt Dữ liệu hợp lệ
-        Packages -> Package: Tạo gói mới
-        Package -> DB: Lưu gói ACTIVE
-        DB --> Package: Gói đã tạo
-        Packages -> Cache: Xóa cache danh mục gói
-        Packages -> Activity: Ghi AuditLog
-        Packages --> UI: 201 - Gói đã tạo
-    else Dữ liệu không hợp lệ
-        Packages --> UI: 400 - Thông báo lỗi
-    end
-else Cập nhật gói tập
-    Staff -> UI: Chỉnh sửa tên, thời hạn, giá hoặc trạng thái
-    UI -> Packages: PATCH /api/packages
-    Packages -> DB: Tìm gói và kiểm tra dữ liệu
-    alt Gói tồn tại và dữ liệu hợp lệ
-        Packages -> Package: Cập nhật thông tin
-        Package -> DB: Lưu thay đổi
-        DB --> Package: Thành công
-        Packages -> Cache: Xóa cache danh mục gói
-        Packages -> Activity: Ghi AuditLog
-        Packages --> UI: Trả gói đã cập nhật
-    else Không hợp lệ / không tìm thấy
-        Packages --> UI: 400 / 404
-    end
-else Ngừng kinh doanh gói
-    Staff -> UI: Chọn ngừng gói
-    UI -> Packages: DELETE /api/packages (ngừng mềm)
-    Packages -> Package: Chuyển status=INACTIVE
-    Package -> DB: Lưu trạng thái
-    DB --> Package: Thành công
-    Packages -> Cache: Xóa cache danh mục gói
-    Packages -> Activity: Ghi AuditLog
-    Packages --> UI: Thông báo đã tạm dừng gói
+    Cache --> Packages: Xác nhận lưu
 end
 
-UI --> Staff: Hiển thị kết quả thao tác
+Packages --> UI: Trả danh sách gói
+UI --> Staff: Hiển thị danh mục gói tập
 @enduml

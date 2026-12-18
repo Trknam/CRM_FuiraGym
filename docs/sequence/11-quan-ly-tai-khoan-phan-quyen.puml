@@ -1,89 +1,43 @@
 @startuml
 !theme plain
-title Sequence - Admin quản lý tài khoản và phân quyền
-autonumber
 skinparam defaultFontName Arial
-skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 22
-skinparam sequenceActorFontSize 20
-skinparam sequenceParticipantFontSize 20
-skinparam sequenceMessageFontSize 19
-skinparam sequenceGroupFontSize 19
-skinparam sequenceNoteFontSize 18
-skinparam sequenceReferenceFontSize 18
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
 skinparam sequenceArrowThickness 2
 skinparam ParticipantBorderThickness 2
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - XEM DANH SÁCH TÀI KHOẢN
+autonumber
 
 actor "Admin" as Admin
-boundary "Giao diện quản lý tài khoản" as UI
+boundary "Giao diện tài khoản" as UI
 control "Users Routes" as Users
 control "Authorization" as Auth
-entity "User" as User
-entity "Member" as Member
 database "PostgreSQL" as DB
-control "Activity Service" as Activity
 
 Admin -> UI: Mở Quản lý tài khoản
 UI -> Users: GET /api/users
-Users -> Auth: Kiểm tra vai trò SUPER_ADMIN
-Auth --> Users: Cho phép
-Users -> DB: Truy vấn tài khoản Admin / Staff / Member
-DB --> Users: Danh sách tài khoản
-Users --> UI: Trả danh sách
-UI --> Admin: Hiển thị tài khoản và trạng thái
+Users -> Auth: Kiểm tra quyền Admin
+Auth --> Users: Cho phép / từ chối
 
-opt Tạo tài khoản
-    Admin -> UI: Nhập thông tin và vai trò
-    UI -> Users: POST /api/users
-    Users -> Users: Kiểm tra dữ liệu, email / SĐT và mật khẩu
-    opt Vai trò Hội viên
-        Users -> Member: Kiểm tra hồ sơ được liên kết
-        Member -> DB: Kiểm tra hồ sơ và tài khoản đã liên kết
-        DB --> Member: Kết quả
-        Member --> Users: Hồ sơ hợp lệ / lỗi
-    end
-    Users -> DB: Tạo User ACTIVE, isActive=true
-    DB --> Users: Tài khoản mới
-    Users -> Activity: Ghi AuditLog (best-effort)
-    Users --> UI: 201 - Tạo tài khoản thành công
-    UI --> Admin: Hiển thị kết quả
+alt Không đủ quyền
+    Users --> UI: 403 - Forbidden
+    UI --> Admin: Thông báo không có quyền
+else Được phép
+    Users -> DB: Truy vấn tài khoản Admin, Staff, Member
+    DB --> Users: Danh sách tài khoản
+    Users --> UI: Trả danh sách
+    UI --> Admin: Hiển thị tài khoản và trạng thái
 end
-
-opt Cập nhật vai trò, liên kết hoặc trạng thái
-    Admin -> UI: Chọn tài khoản và thay đổi
-    UI -> Users: PATCH /api/users
-    Users -> DB: Kiểm tra tài khoản và ràng buộc
-    alt Dữ liệu hợp lệ
-        Users -> DB: Cập nhật role, memberId, approvalStatus / isActive / mật khẩu
-        DB --> Users: Tài khoản đã cập nhật
-        opt Duyệt hoặc từ chối tài khoản
-            Users -> DB: Tạo thông báo cho Hội viên
-        end
-        Users -> Activity: Ghi AuditLog (best-effort)
-        Users --> UI: Trả tài khoản mới
-    else Vi phạm ràng buộc
-        Users --> UI: 400 / 404 / 409 - Từ chối cập nhật
-    end
-    UI --> Admin: Hiển thị kết quả
-end
-
-opt Khóa tài khoản
-    Admin -> UI: Chọn Khóa
-    UI -> Users: DELETE /api/users (khóa mềm)
-    Users -> DB: Kiểm tra không tự khóa và không khóa Admin cuối cùng
-    Users -> User: Đặt isActive=false
-    User -> DB: Lưu trạng thái
-    DB --> Users: Đã khóa
-    Users -> Activity: Ghi AuditLog (best-effort)
-    Users --> UI: Thông báo khóa tài khoản
-    UI --> Admin: Hiển thị kết quả
-end
-
-note over Admin,Auth
-Chỉ Admin được quản lý tài khoản và cấu hình quyền.
-Ba vai trò nghiệp vụ: Admin, Staff, Hội viên.
-end note
 @enduml

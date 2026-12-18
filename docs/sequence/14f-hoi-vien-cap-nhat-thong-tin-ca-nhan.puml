@@ -1,0 +1,42 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - HỘI VIÊN CẬP NHẬT THÔNG TIN CÁ NHÂN
+autonumber
+actor "Hội viên" as Member
+boundary "Member Portal" as Portal
+control "Auth Routes" as Auth
+database "PostgreSQL" as DB
+Member -> Portal: Chỉnh sửa thông tin được phép
+Portal -> Auth: PATCH /api/auth/me
+Auth -> DB: Kiểm tra dữ liệu và trùng email / SĐT
+alt Dữ liệu hợp lệ
+    Auth -> DB: Transaction cập nhật User và hồ sơ Member liên kết
+    DB --> Auth: Thông tin đã cập nhật
+    Auth --> Portal: Trả kết quả cập nhật
+    Portal --> Member: Hiển thị hồ sơ mới
+else Dữ liệu không hợp lệ hoặc bị trùng
+    Auth --> Portal: 400 / 409 - Từ chối cập nhật
+    Portal --> Member: Hiển thị lỗi để chỉnh sửa
+end
+note over Member,Auth
+Hội viên chỉ được cập nhật các trường cá nhân
+được hệ thống cho phép.
+end note
+@enduml

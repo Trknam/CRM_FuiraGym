@@ -5,12 +5,14 @@ export function StatCard({
     label,
     value,
     change,
+    changeTone = "neutral",
     icon: Icon,
     href,
 }: {
     label: string;
     value: string;
     change: string;
+    changeTone?: "positive" | "warning" | "neutral";
     icon: LucideIcon;
     href: string;
 }) {
@@ -24,7 +26,10 @@ export function StatCard({
                 >
                     <Icon size={19} />
                 </Link>
-                <span className="text-xs font-semibold text-emerald-600">{change}</span>
+                <span className={`max-w-[60%] text-right text-xs font-semibold ${
+                    changeTone === "positive" ? "text-emerald-600" :
+                    changeTone === "warning" ? "text-amber-700" : "text-[var(--muted)]"
+                }`}>{change}</span>
             </div>
             <div className="text-2xl font-bold">{value}</div>
             <div className="mt-1 text-sm text-[#667085]">{label}</div>

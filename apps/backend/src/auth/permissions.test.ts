@@ -32,10 +32,20 @@ testCase("nhân viên không có quyền quản trị hệ thống hoặc báo c
   assert.equal(hasPermission("STAFF", "report.read"), false);
   assert.equal(hasPermission("STAFF", "package.create"), false);
   assert.equal(hasPermission("STAFF", "trainer.update"), false);
+  assert.equal(hasPermission("STAFF", "trainer.assign"), true);
+  assert.equal(hasPermission("STAFF", "trainer.session.manage"), true);
   assert.equal(hasPermission("STAFF", "exercise.create"), true);
   assert.equal(hasPermission("STAFF", "exercise.update"), true);
   assert.equal(hasPermission("STAFF", "exercise.delete"), false);
   assert.equal(hasPermission("BRANCH_MANAGER", "settings.update"), false);
+});
+
+testCase("chỉ Admin và Staff được phân công PT và quản lý lịch buổi tập", () => {
+  for (const permission of ["trainer.assign", "trainer.session.manage"] as const) {
+    assert.equal(hasPermission("SUPER_ADMIN", permission), true);
+    assert.equal(hasPermission("STAFF", permission), true);
+    assert.equal(hasPermission("MEMBER", permission), false);
+  }
 });
 
 testCase("ma trận quyền hồ sơ hội viên giữa Admin, Staff và Member", () => {

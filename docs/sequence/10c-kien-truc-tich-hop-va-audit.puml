@@ -1,0 +1,55 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - TÍCH HỢP AI, SEPAY VÀ GHI NHẬN HOẠT ĐỘNG
+autonumber
+
+actor "Admin / Staff" as User
+control "Business Service" as Service
+participant "Gemini API" as Gemini
+participant "SePay API" as SePay
+control "Activity Service" as Activity
+database "PostgreSQL" as DB
+
+User -> Service: Thực hiện nghiệp vụ
+
+opt Tạo giáo án AI Workout
+    Service -> Gemini: Gửi prompt và bài tập đã lọc
+    Gemini --> Service: Trả kết quả AI
+    Service -> Service: Kiểm tra kết quả giáo án
+end
+
+opt Đối soát chuyển khoản
+    Service -> SePay: Tra cứu mã giao dịch
+    SePay --> Service: Trả thông tin giao dịch
+    Service -> Service: Đối chiếu số tiền và trạng thái
+end
+
+opt Ghi nhận hoạt động
+    Service -> Activity: Gửi AuditLog / Notification
+    Activity -> DB: Lưu nhật ký và thông báo
+    DB --> Activity: Kết quả lưu
+end
+
+note over Service,Activity
+Ghi nhận hoạt động có thể là best-effort;
+lỗi ghi log không đảo ngược nghiệp vụ đã hoàn tất.
+end note
+Service --> User: Trả kết quả xử lý
+@enduml

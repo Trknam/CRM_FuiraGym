@@ -102,7 +102,9 @@ function buildBuckets(range) {
     }
     return keys.map((key) => ({
         key,
-        label: range.groupBy === "week" ? `Từ ${formatBucketLabel(key, "day")}` : formatBucketLabel(key, range.groupBy),
+        label: range.groupBy === "week"
+            ? `${formatBucketLabel(key, "day")}–${formatBucketLabel(dateKey(new Date(Math.min(addDays(vietnamMidnight(key), 6).getTime(), range.endExclusive.getTime() - DAY_MS))), "day")}`
+            : formatBucketLabel(key, range.groupBy),
         revenue: 0,
         newMembers: 0,
         checkIns: 0,
@@ -139,7 +141,7 @@ async function buildReportsAnalytics(branchIds, range) {
     const branchFilter = { branchId: { in: branchIds } };
     const now = new Date();
     const sevenDaysFromNow = addDays(now, 7);
-    const [paidPayments, pendingPayments, newMembers, validCheckIns, leads, crmActivities, previousPaidPayments, previousNewMembers, previousCheckIns, previousLeads, activeMemberships, expiredMemberships, inactiveMembers,] = await Promise.all([
+    const [paidPayments, pendingPayments, newMembers, validCheckIns, leads, convertedLeadsInPeriod, crmActivities, overdueCrmActivitiesCurrent, previousPaidPayments, previousNewMembers, previousCheckIns, previousLeads, activeMemberships, expiredMemberships, inactiveMembers,] = await Promise.all([
         prisma_1.prisma.payment.findMany({
             where: { ...branchFilter, status: "PAID", paidAt: { gte: range.start, lt: range.endExclusive } },
             select: { amount: true, paidAt: true, method: true, membership: { select: { package: { select: { name: true } } } } },
@@ -159,11 +161,17 @@ async function buildReportsAnalytics(branchIds, range) {
         }),
         prisma_1.prisma.lead.findMany({
             where: { ...branchFilter, createdAt: { gte: range.start, lt: range.endExclusive } },
-            select: { createdAt: true, status: true, source: true },
+            select: { createdAt: true, status: true, source: true, sourceCampaign: true },
+        }),
+        prisma_1.prisma.lead.count({
+            where: { ...branchFilter, convertedAt: { gte: range.start, lt: range.endExclusive } },
         }),
         prisma_1.prisma.crmActivity.findMany({
             where: { ...branchFilter, createdAt: { gte: range.start, lt: range.endExclusive } },
             select: { createdAt: true, scheduledAt: true, status: true, type: true },
+        }),
+        prisma_1.prisma.crmActivity.count({
+            where: { ...branchFilter, status: "PENDING", scheduledAt: { lte: now } },
         }),
         prisma_1.prisma.payment.aggregate({
             where: { ...branchFilter, status: "PAID", paidAt: { gte: new Date(range.start.getTime() - (range.endExclusive.getTime() - range.start.getTime())), lt: range.start } },
@@ -224,7 +232,7 @@ async function buildReportsAnalytics(branchIds, range) {
     const convertedLeads = leads.filter((lead) => lead.status === "CONVERTED").length;
     const pendingCrm = crmActivities.filter((activity) => activity.status === "PENDING").length;
     const completedCrm = crmActivities.filter((activity) => activity.status === "DONE").length;
-    const overdueCrm = crmActivities.filter((activity) => activity.status === "PENDING" && activity.scheduledAt && activity.scheduledAt <= now).length;
+    const overdueCrm = overdueCrmActivitiesCurrent;
     const weekdayCounts = new Map();
     const hourCounts = new Map();
     for (const checkIn of validCheckIns) {
@@ -247,9 +255,12 @@ async function buildReportsAnalytics(branchIds, range) {
     };
     const pendingAmount = pendingPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
     const leadSourceCounts = new Map();
+    const leadCampaignCounts = new Map();
     for (const lead of leads) {
         const source = lead.source?.trim() || "Chưa phân loại";
         leadSourceCounts.set(source, (leadSourceCounts.get(source) ?? 0) + 1);
+        const campaign = lead.sourceCampaign?.trim() || "Không gắn chiến dịch";
+        leadCampaignCounts.set(campaign, (leadCampaignCounts.get(campaign) ?? 0) + 1);
     }
     const crmTypeLabels = {
         CALL: "Gọi điện", MESSAGE: "Nhắn tin", CONSULTATION: "Tư vấn",
@@ -303,6 +314,7 @@ async function buildReportsAnalytics(branchIds, range) {
         },
         crm: {
             leadsCreated: leads.length,
+            convertedInPeriod: convertedLeadsInPeriod,
             convertedLeads,
             openLeads: leads.filter((lead) => lead.status === "NEW" || lead.status === "POTENTIAL").length,
             unqualifiedLeads: leads.filter((lead) => lead.status === "UNQUALIFIED").length,
@@ -312,15 +324,16 @@ async function buildReportsAnalytics(branchIds, range) {
             pendingActivities: pendingCrm,
             overdueActivitiesCurrent: overdueCrm,
             leadsBySource: [...leadSourceCounts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
+            leadsByCampaign: [...leadCampaignCounts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
             activitiesByType: [...crmTypeCounts.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value),
             series: buckets.map(({ key, label, leads: value }) => ({ key, label, value })),
-            conversionRateBasis: "Lead được tạo trong kỳ, phân loại theo trạng thái hiện tại; schema chưa lưu thời điểm chuyển đổi riêng.",
+            conversionRateBasis: "Tỷ lệ theo nhóm Lead được tạo trong kỳ và đã chuyển đổi tính đến hiện tại. Chỉ số chuyển đổi trong kỳ dùng thời điểm convertedAt.",
         },
         generatedAt: new Date().toISOString(),
     };
 }
 function weekdayOrder(label) {
-    const order = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"];
-    const normalized = label.toLocaleLowerCase("vi-VN");
+    const order = ["thứ hai", "thứ ba", "thứ tư", "thứ năm", "thứ sáu", "thứ bảy", "chủ nhật"];
+    const normalized = label.toLocaleLowerCase("vi-VN").trim();
     return order.indexOf(normalized) < 0 ? order.length : order.indexOf(normalized);
 }

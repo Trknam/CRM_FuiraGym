@@ -1,0 +1,36 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - HỘI VIÊN XEM LỊCH SỬ THANH TOÁN
+autonumber
+actor "Hội viên" as Member
+boundary "Member Portal" as Portal
+control "Member Portal Routes" as PortalAPI
+database "PostgreSQL" as DB
+Member -> Portal: Mở lịch sử thanh toán
+Portal -> PortalAPI: GET /api/member-portal?section=payments
+PortalAPI -> DB: Truy vấn Payment của memberId session
+DB --> PortalAPI: Giao dịch và tên gói liên quan
+PortalAPI -> PortalAPI: Sắp xếp lịch sử giao dịch
+PortalAPI --> Portal: Trả danh sách thanh toán
+Portal --> Member: Hiển thị mã giao dịch, gói và trạng thái
+note over Portal,PortalAPI
+Chỉ trả về giao dịch thuộc hội viên đang đăng nhập.
+end note
+@enduml

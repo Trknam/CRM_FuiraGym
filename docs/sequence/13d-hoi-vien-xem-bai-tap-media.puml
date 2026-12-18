@@ -1,0 +1,38 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - HỘI VIÊN XEM BÀI TẬP VÀ MEDIA ĐƯỢC PHÉP
+autonumber
+actor "Hội viên" as Member
+boundary "Member Portal" as Portal
+control "Exercises Routes" as Exercises
+database "PostgreSQL" as DB
+
+Member -> Portal: Mở kho bài tập
+Portal -> Exercises: GET /api/exercises
+Exercises -> DB: Lấy bài tập đang hoạt động
+DB --> Exercises: Bài tập và metadata media
+Exercises -> Exercises: Lọc media theo trạng thái quyền sử dụng
+Exercises --> Portal: Trả nội dung được phép hiển thị
+Portal --> Member: Hiển thị bài tập, ảnh và video hợp lệ
+note over Portal,Exercises
+Media bên ngoài chưa xác minh hoặc bị từ chối
+không được hiển thị như nội dung đã được duyệt.
+end note
+@enduml

@@ -1,0 +1,38 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - HỘI VIÊN XEM CHECK-IN VÀ LỊCH TẬP
+autonumber
+actor "Hội viên" as Member
+boundary "Member Portal" as Portal
+control "Member Portal Routes" as PortalAPI
+database "PostgreSQL" as DB
+Member -> Portal: Mở lịch sử check-in
+Portal -> PortalAPI: GET /api/member-portal?section=check-ins
+PortalAPI -> DB: Truy vấn CheckIn của memberId session
+DB --> PortalAPI: Lịch sử check-in
+PortalAPI --> Portal: Trả danh sách check-in
+Portal --> Member: Hiển thị lịch sử
+Member -> Portal: Mở lịch tập / giáo án
+Portal -> PortalAPI: GET /api/member-portal?section=schedule
+PortalAPI -> DB: Lấy WorkoutPlan, WorkoutDay và Exercise
+DB --> PortalAPI: Dữ liệu giáo án
+PortalAPI --> Portal: Trả lịch tập của chính hội viên
+Portal --> Member: Hiển thị lịch tập
+@enduml

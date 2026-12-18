@@ -62,6 +62,8 @@ const PERMISSION_LABELS = {
     "trainer.create": "Thêm PT / Trainer",
     "trainer.update": "Sửa PT / Trainer",
     "trainer.delete": "Xóa PT / Trainer",
+    "trainer.assign": "Phân công PT cho hội viên",
+    "trainer.session.manage": "Quản lý lịch buổi tập PT",
     "exercise.read": "Xem Exercise Database",
     "exercise.create": "Thêm bài tập",
     "exercise.update": "Sửa bài tập",

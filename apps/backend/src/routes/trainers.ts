@@ -8,6 +8,232 @@ import { recordActivity } from "../services/activity";
 
 export const trainersRoutes = Router();
 
+const sessionStatuses = ["SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW"] as const;
+
+function parseSessionWindow(startValue: unknown, endValue: unknown) {
+  const start = new Date(String(startValue ?? ""));
+  const end = new Date(String(endValue ?? ""));
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return null;
+  const duration = end.getTime() - start.getTime();
+  if (duration < 15 * 60_000 || duration > 4 * 60 * 60_000) return null;
+  return { start, end };
+}
+
+trainersRoutes.get("/assignments", async (req, res) => {
+  try {
+    await requirePermission(req, "trainer.read");
+    const branchId = await defaultBranchId(req);
+    const status = String(req.query.status ?? "").trim();
+    const rows = await prisma.trainerAssignment.findMany({
+      where: { branchId, ...(status ? { status: status as any } : {}) },
+      include: {
+        trainer: { select: { id: true, fullName: true, phone: true, specialty: true } },
+        member: { select: { id: true, fullName: true, memberCode: true, phone: true } },
+        assignedBy: { select: { id: true, fullName: true } },
+      },
+      orderBy: [{ status: "asc" }, { startedAt: "desc" }],
+      take: 300,
+    });
+    return res.json({ data: rows });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    console.error("[trainers] assignment list failed", error);
+    return res.status(500).json({ message: "Không thể lấy danh sách phân công PT." });
+  }
+});
+
+trainersRoutes.post("/assignments", async (req, res) => {
+  try {
+    const user = await requirePermission(req, "trainer.assign");
+    const branchId = await defaultBranchId(req);
+    const memberId = String(req.body?.memberId ?? "").trim();
+    const trainerId = String(req.body?.trainerId ?? "").trim();
+    const note = String(req.body?.note ?? "").trim() || null;
+    if (!memberId || !trainerId) return res.status(400).json({ message: "Phải chọn hội viên và PT." });
+
+    const assignment = await prisma.$transaction(async (tx) => {
+      const [member, trainer] = await Promise.all([
+        tx.member.findFirst({ where: { id: memberId, branchId }, select: { id: true, fullName: true, status: true } }),
+        tx.trainer.findFirst({ where: { id: trainerId, branchId }, select: { id: true, fullName: true, isActive: true } }),
+      ]);
+      if (!member) throw Object.assign(new Error("Không tìm thấy hội viên trong phạm vi hiện tại."), { status: 404 });
+      if (member.status !== "ACTIVE") throw Object.assign(new Error("Chỉ có thể phân công PT cho hội viên đang hoạt động."), { status: 409 });
+      if (!trainer || !trainer.isActive) throw Object.assign(new Error("PT không tồn tại hoặc đang tạm nghỉ."), { status: 404 });
+
+      const current = await tx.trainerAssignment.findFirst({
+        where: { branchId, memberId, status: "ACTIVE" },
+        orderBy: { startedAt: "desc" },
+      });
+      if (current?.trainerId === trainerId) return current;
+      if (current) {
+        await tx.trainerAssignment.update({ where: { id: current.id }, data: { status: "ENDED", endedAt: new Date() } });
+        await tx.trainerSession.updateMany({
+          where: { assignmentId: current.id, status: "SCHEDULED", scheduledStart: { gte: new Date() } },
+          data: { status: "CANCELLED", note: "Buổi tập được hủy do thay đổi PT phụ trách." },
+        });
+      }
+      return tx.trainerAssignment.create({ data: { branchId, memberId, trainerId, assignedById: user.id, note } });
+    }, { isolationLevel: "Serializable" });
+
+    await cacheDelete(cacheKeys.trainers("all"));
+    try {
+      await recordActivity({ req, action: "đã phân công PT cho hội viên", entity: "trainer-assignment", entityId: assignment.id, targetName: memberId, branchId });
+    } catch (activityError) {
+      console.error("[trainers] assignment activity log failed after commit", activityError);
+    }
+    return res.status(201).json({ data: assignment });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    if ((error as any)?.code === "P2034") return res.status(409).json({ message: "Phân công vừa được thay đổi đồng thời. Vui lòng tải lại." });
+    console.error("[trainers] assignment create failed", error);
+    return res.status(500).json({ message: "Không thể phân công PT." });
+  }
+});
+
+trainersRoutes.patch("/assignments", async (req, res) => {
+  try {
+    const user = await requirePermission(req, "trainer.assign");
+    const branchId = await defaultBranchId(req);
+    const id = String(req.body?.id ?? "").trim();
+    if (!id) return res.status(400).json({ message: "Thiếu mã phân công." });
+    const current = await prisma.trainerAssignment.findFirst({ where: { id, branchId, status: "ACTIVE" } });
+    if (!current) return res.status(404).json({ message: "Không tìm thấy phân công PT đang hoạt động." });
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.trainerAssignment.update({ where: { id }, data: { status: "ENDED", endedAt: new Date() } });
+      await tx.trainerSession.updateMany({
+        where: { assignmentId: id, status: "SCHEDULED", scheduledStart: { gte: new Date() } },
+        data: { status: "CANCELLED", note: "Buổi tập được hủy do kết thúc phân công PT." },
+      });
+      return row;
+    }, { isolationLevel: "Serializable" });
+    try {
+      await recordActivity({ req, action: "đã kết thúc phân công PT", entity: "trainer-assignment", entityId: updated.id, targetName: updated.memberId, branchId, details: `Thao tác bởi ${user.fullName}` });
+    } catch (activityError) {
+      console.error("[trainers] assignment activity log failed after commit", activityError);
+    }
+    return res.json({ data: updated });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    if ((error as any)?.code === "P2034") return res.status(409).json({ message: "Phân công vừa được thay đổi đồng thời. Vui lòng tải lại." });
+    console.error("[trainers] assignment end failed", error);
+    return res.status(500).json({ message: "Không thể kết thúc phân công PT." });
+  }
+});
+
+trainersRoutes.get("/sessions", async (req, res) => {
+  try {
+    await requirePermission(req, "trainer.read");
+    const branchId = await defaultBranchId(req);
+    const rows = await prisma.trainerSession.findMany({
+      where: {
+        branchId,
+        ...(req.query.trainerId ? { trainerId: String(req.query.trainerId) } : {}),
+        ...(req.query.memberId ? { memberId: String(req.query.memberId) } : {}),
+        ...(req.query.status ? { status: String(req.query.status) as any } : {}),
+      },
+      include: {
+        trainer: { select: { id: true, fullName: true } },
+        member: { select: { id: true, fullName: true, memberCode: true } },
+        workoutPlan: { select: { id: true, goal: true } },
+      },
+      orderBy: { scheduledStart: "desc" },
+      take: 300,
+    });
+    return res.json({ data: rows });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    console.error("[trainers] session list failed", error);
+    return res.status(500).json({ message: "Không thể lấy lịch buổi tập PT." });
+  }
+});
+
+trainersRoutes.post("/sessions", async (req, res) => {
+  try {
+    const user = await requirePermission(req, "trainer.session.manage");
+    const branchId = await defaultBranchId(req);
+    const trainerId = String(req.body?.trainerId ?? "").trim();
+    const memberId = String(req.body?.memberId ?? "").trim();
+    const title = String(req.body?.title ?? "").trim();
+    const window = parseSessionWindow(req.body?.scheduledStart, req.body?.scheduledEnd);
+    const workoutPlanId = String(req.body?.workoutPlanId ?? "").trim() || null;
+    const note = String(req.body?.note ?? "").trim() || null;
+    if (!trainerId || !memberId || !title || !window) {
+      return res.status(400).json({ message: "PT, hội viên, tên buổi tập và khoảng thời gian hợp lệ là bắt buộc (15 phút đến 4 giờ)." });
+    }
+
+    const session = await prisma.$transaction(async (tx) => {
+      const assignment = await tx.trainerAssignment.findFirst({ where: { branchId, trainerId, memberId, status: "ACTIVE", trainer: { is: { isActive: true } } } });
+      if (!assignment) throw Object.assign(new Error("Hội viên chưa được phân công cho PT này."), { status: 409 });
+      if (workoutPlanId) {
+        const plan = await tx.workoutPlan.findFirst({ where: { id: workoutPlanId, branchId, memberId } });
+        if (!plan) throw Object.assign(new Error("Giáo án không thuộc hội viên đã chọn."), { status: 400 });
+      }
+      const conflict = await tx.trainerSession.findFirst({
+        where: {
+          branchId,
+          status: "SCHEDULED",
+          scheduledStart: { lt: window.end },
+          scheduledEnd: { gt: window.start },
+          OR: [{ trainerId }, { memberId }],
+        },
+        select: { id: true, trainerId: true, memberId: true },
+      });
+      if (conflict) throw Object.assign(new Error("Khung giờ bị trùng lịch của PT hoặc hội viên."), { status: 409 });
+      return tx.trainerSession.create({
+        data: {
+          branchId, trainerId, memberId, assignmentId: assignment.id, workoutPlanId,
+          createdById: user.id, title, note, scheduledStart: window.start, scheduledEnd: window.end,
+        },
+        include: { trainer: { select: { fullName: true } }, member: { select: { fullName: true } } },
+      });
+    }, { isolationLevel: "Serializable" });
+    try {
+      await recordActivity({ req, action: "đã tạo lịch buổi tập PT", entity: "trainer-session", entityId: session.id, targetName: session.member.fullName, branchId, details: `${session.title} - ${session.trainer.fullName}` });
+    } catch (activityError) {
+      console.error("[trainers] session activity log failed after commit", activityError);
+    }
+    return res.status(201).json({ data: session });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    if ((error as any)?.code === "P2034") return res.status(409).json({ message: "Lịch vừa được thay đổi đồng thời. Vui lòng tải lại." });
+    console.error("[trainers] session create failed", error);
+    return res.status(500).json({ message: "Không thể tạo lịch buổi tập PT." });
+  }
+});
+
+trainersRoutes.patch("/sessions", async (req, res) => {
+  try {
+    const user = await requirePermission(req, "trainer.session.manage");
+    const branchId = await defaultBranchId(req);
+    const id = String(req.body?.id ?? "").trim();
+    const status = String(req.body?.status ?? "").trim();
+    if (!id || !sessionStatuses.includes(status as typeof sessionStatuses[number])) return res.status(400).json({ message: "Mã buổi tập hoặc trạng thái không hợp lệ." });
+    const current = await prisma.trainerSession.findFirst({ where: { id, branchId } });
+    if (!current) return res.status(404).json({ message: "Không tìm thấy buổi tập." });
+    if (current.status !== "SCHEDULED" || status === "SCHEDULED") return res.status(409).json({ message: "Chỉ có thể cập nhật buổi tập đang ở trạng thái đã lên lịch." });
+    const updated = await prisma.trainerSession.update({
+      where: { id },
+      data: { status: status as typeof sessionStatuses[number], completedAt: status === "COMPLETED" ? new Date() : null },
+    });
+    try {
+      await recordActivity({ req, action: "đã cập nhật trạng thái buổi tập PT", entity: "trainer-session", entityId: updated.id, targetName: updated.memberId, branchId, details: `Trạng thái: ${status}; thao tác bởi ${user.fullName}` });
+    } catch (activityError) {
+      console.error("[trainers] session activity log failed after commit", activityError);
+    }
+    return res.json({ data: updated });
+  } catch (error) {
+    const status = (error as any)?.status;
+    if (status) return res.status(status).json({ message: (error as any).message });
+    console.error("[trainers] session update failed", error);
+    return res.status(500).json({ message: "Không thể cập nhật trạng thái buổi tập." });
+  }
+});
+
 function mapTrainer(trainer: any) {
   return {
     id: trainer.id,
@@ -115,7 +341,24 @@ trainersRoutes.delete("/", async (req, res) => {
     if (!id) return res.status(400).json({ message: "Thiếu mã PT." });
     const existing = await trainerInScope(id, branchId);
     if (!existing) return res.status(404).json({ message: "Không tìm thấy PT." });
-    await prisma.trainer.update({ where: { id }, data: { isActive: false } });
+    await prisma.$transaction(async (tx) => {
+      await tx.trainer.update({ where: { id }, data: { isActive: false } });
+      const activeAssignments = await tx.trainerAssignment.findMany({
+        where: { branchId, trainerId: id, status: "ACTIVE" },
+        select: { id: true },
+      });
+      const assignmentIds = activeAssignments.map((item) => item.id);
+      if (assignmentIds.length) {
+        await tx.trainerAssignment.updateMany({
+          where: { id: { in: assignmentIds }, status: "ACTIVE" },
+          data: { status: "ENDED", endedAt: new Date() },
+        });
+        await tx.trainerSession.updateMany({
+          where: { assignmentId: { in: assignmentIds }, status: "SCHEDULED", scheduledStart: { gte: new Date() } },
+          data: { status: "CANCELLED", note: "Buổi tập được hủy do PT chuyển sang trạng thái tạm nghỉ." },
+        });
+      }
+    }, { isolationLevel: "Serializable" });
     await cacheDelete(cacheKeys.trainers("all"));
     await recordActivity({ req, action: "đã chuyển PT sang trạng thái Tạm nghỉ", entity: "trainer", entityId: existing.id, targetName: existing.fullName, branchId });
     return res.json({ message: "Đã chuyển PT sang trạng thái Tạm nghỉ." });

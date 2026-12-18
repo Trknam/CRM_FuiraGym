@@ -22,12 +22,13 @@ async function resolveMember(userId) {
         return null;
     return prisma_1.prisma.member.findUnique({ where: { id: user.memberId } });
 }
-async function loadPortalData(memberId, section) {
+async function loadPortalData(memberId, section, userId) {
     const now = new Date();
     const includeMemberships = ["overview", "membership", "payments"].includes(section);
     const includeCheckIns = ["overview", "check-ins"].includes(section);
     const includePayments = section === "payments";
     const includeWorkoutPlans = section === "schedule";
+    const includeTrainer = section === "trainer" || section === "schedule";
     const member = await prisma_1.prisma.member.findUnique({
         where: { id: memberId },
         include: {
@@ -70,11 +71,25 @@ async function loadPortalData(memberId, section) {
         packageName: (0, member_payment_history_1.resolvePaymentPackageName)(payment, memberships),
         paymentCode: (0, member_payment_history_1.extractPaymentCode)(payment.note),
     }));
-    const trainers = section === "trainer" ? await prisma_1.prisma.trainer.findMany({
-        where: { branchId: member.branchId, isActive: true },
-        orderBy: { fullName: "asc" },
-        select: { id: true, fullName: true, phone: true, email: true, specialty: true, bio: true },
-        take: 20,
+    const trainerAssignment = includeTrainer ? await prisma_1.prisma.trainerAssignment.findFirst({
+        where: { memberId: member.id, branchId: member.branchId, status: "ACTIVE" },
+        orderBy: { startedAt: "desc" },
+        include: {
+            trainer: { select: { id: true, fullName: true, phone: true, email: true, specialty: true, bio: true, hourlyRate: true } },
+            assignedBy: { select: { fullName: true } },
+        },
+    }) : null;
+    const trainerSessions = includeTrainer ? await prisma_1.prisma.trainerSession.findMany({
+        where: { memberId: member.id, branchId: member.branchId, scheduledStart: { gte: now }, status: "SCHEDULED" },
+        orderBy: { scheduledStart: "asc" },
+        take: 10,
+        include: { trainer: { select: { id: true, fullName: true, phone: true } }, workoutPlan: { select: { id: true, goal: true } } },
+    }) : [];
+    const previousTrainerSessions = includeTrainer ? await prisma_1.prisma.trainerSession.findMany({
+        where: { memberId: member.id, branchId: member.branchId, scheduledStart: { lt: now } },
+        orderBy: { scheduledStart: "desc" },
+        take: 5,
+        include: { trainer: { select: { id: true, fullName: true, phone: true } }, workoutPlan: { select: { id: true, goal: true } } },
     }) : [];
     const exercises = section === "exercises" ? await prisma_1.prisma.exercise.findMany({
         where: { isActive: true },
@@ -111,6 +126,24 @@ async function loadPortalData(memberId, section) {
             },
         },
     }) : [];
+    const [availablePackages, consultationRequests] = section === "membership" ? await Promise.all([
+        prisma_1.prisma.gymPackage.findMany({
+            where: { branchId: member.branchId, status: "ACTIVE" },
+            orderBy: [{ price: "asc" }, { durationDays: "asc" }],
+            select: { id: true, name: true, durationDays: true, price: true, description: true },
+        }),
+        prisma_1.prisma.crmActivity.findMany({
+            where: {
+                memberId: member.id,
+                createdById: userId,
+                type: "CONSULTATION",
+                note: { startsWith: "Yêu cầu tư vấn gói tập:" },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 10,
+            include: { assignedTo: { select: { fullName: true } } },
+        }),
+    ]) : [[], []];
     return {
         member: {
             id: member.id,
@@ -119,6 +152,7 @@ async function loadPortalData(memberId, section) {
             fullName: member.fullName,
             phone: member.phone,
             email: member.email,
+            smsNotificationConsent: member.smsNotificationConsent,
             dateOfBirth: member.dateOfBirth,
             address: member.address,
             status: member.status,
@@ -130,8 +164,19 @@ async function loadPortalData(memberId, section) {
         checkIns: member.checkIns ?? [],
         payments,
         workoutPlans: member.workoutPlans ?? [],
-        trainers,
+        trainers: trainerAssignment ? [trainerAssignment.trainer] : [],
+        trainerAssignment,
+        trainerSessions: [...trainerSessions, ...previousTrainerSessions],
         exercises,
+        availablePackages: availablePackages.map((item) => ({ ...item, price: Number(item.price) })),
+        consultationRequests: consultationRequests.map((item) => ({
+            id: item.id,
+            packageName: item.note?.slice("Yêu cầu tư vấn gói tập:".length).split(".")[0]?.trim() ?? "Gói tập",
+            status: item.status === "DONE" ? "Đã xử lý" : "Chưa xử lý",
+            assignedTo: item.assignedTo?.fullName ?? "Đang phân công",
+            createdAt: item.createdAt,
+            note: item.note ?? "",
+        })),
     };
 }
 exports.memberPortalRoutes.get("/", async (req, res) => {
@@ -143,7 +188,7 @@ exports.memberPortalRoutes.get("/", async (req, res) => {
         const member = await resolveMember(user.id);
         if (!member)
             return res.status(404).json({ message: "Tài khoản chưa được liên kết với hồ sơ hội viên." });
-        const data = await loadPortalData(member.id, section);
+        const data = await loadPortalData(member.id, section, user.id);
         if (!data)
             return res.status(404).json({ message: "Không tìm thấy hồ sơ hội viên." });
         // Trang tổng quan hiển thị số thông báo chưa đọc, vì vậy cũng cần tải
@@ -164,6 +209,87 @@ exports.memberPortalRoutes.get("/", async (req, res) => {
         return res.status(500).json({ message: "Không thể tải trang hội viên." });
     }
 });
+exports.memberPortalRoutes.post("/consultations", async (req, res) => {
+    try {
+        const user = await (0, authorization_1.requireRole)(req, "MEMBER");
+        const member = await resolveMember(user.id);
+        if (!member)
+            return res.status(404).json({ message: "Tài khoản chưa được liên kết với hồ sơ hội viên." });
+        const packageId = String(req.body?.packageId ?? "").trim();
+        const message = String(req.body?.message ?? "").trim();
+        if (!packageId)
+            return res.status(400).json({ message: "Vui lòng chọn gói tập muốn tư vấn." });
+        if (message.length > 500)
+            return res.status(400).json({ message: "Nội dung tư vấn không được vượt quá 500 ký tự." });
+        const gymPackage = await prisma_1.prisma.gymPackage.findFirst({
+            where: { id: packageId, branchId: member.branchId, status: "ACTIVE" },
+            select: { id: true, name: true },
+        });
+        if (!gymPackage)
+            return res.status(404).json({ message: "Gói tập không còn được mở bán. Vui lòng tải lại danh sách." });
+        const notePrefix = `Yêu cầu tư vấn gói tập: ${gymPackage.name}.`;
+        const existing = await prisma_1.prisma.crmActivity.findFirst({
+            where: { memberId: member.id, createdById: user.id, type: "CONSULTATION", status: "PENDING", note: { startsWith: notePrefix } },
+            select: { id: true },
+        });
+        if (existing)
+            return res.status(409).json({ message: "Bạn đã có yêu cầu tư vấn gói này đang chờ Staff xử lý." });
+        let assignees = await prisma_1.prisma.user.findMany({
+            where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE" },
+            select: { id: true, fullName: true },
+            orderBy: { createdAt: "asc" },
+        });
+        if (!assignees.length) {
+            assignees = await prisma_1.prisma.user.findMany({
+                where: { role: "SUPER_ADMIN", isActive: true, approvalStatus: "ACTIVE" },
+                select: { id: true, fullName: true },
+                orderBy: { createdAt: "asc" },
+            });
+        }
+        const assignee = assignees[0];
+        if (!assignee)
+            return res.status(503).json({ message: "Hiện chưa có nhân viên đang hoạt động để tiếp nhận yêu cầu. Vui lòng liên hệ hotline." });
+        const note = `${notePrefix}${message ? ` Nội dung: ${message}` : " Hội viên đề nghị được liên hệ tư vấn."}`;
+        const activity = await prisma_1.prisma.crmActivity.create({
+            data: {
+                branchId: member.branchId,
+                memberId: member.id,
+                createdById: user.id,
+                assignedToId: assignee.id,
+                type: "CONSULTATION",
+                note,
+                priority: "NORMAL",
+                nextAction: "Liên hệ hội viên để tư vấn và xác nhận gói tập.",
+                status: "PENDING",
+            },
+            select: { id: true, createdAt: true },
+        });
+        try {
+            await prisma_1.prisma.notification.create({
+                data: {
+                    userId: assignee.id,
+                    type: "MEMBER_PACKAGE_CONSULTATION",
+                    title: "Yêu cầu tư vấn gói tập mới",
+                    message: `${member.fullName} (${member.phone}) muốn được tư vấn gói ${gymPackage.name}.`,
+                    entity: "crm",
+                    entityId: activity.id,
+                },
+            });
+        }
+        catch (notificationError) {
+            console.error("[member-portal] consultation notification failed", notificationError);
+        }
+        await (0, activity_1.recordActivity)({ req, action: "đã gửi yêu cầu tư vấn gói tập", entity: "crm", entityId: activity.id, targetName: member.fullName, branchId: member.branchId, details: gymPackage.name, notify: false });
+        return res.status(201).json({ data: { id: activity.id, packageName: gymPackage.name, status: "Chưa xử lý", assignedTo: assignee.fullName, createdAt: activity.createdAt }, message: "Đã gửi yêu cầu. Nhân viên sẽ liên hệ với bạn sớm." });
+    }
+    catch (error) {
+        const status = error?.status;
+        if (status)
+            return res.status(status).json({ message: error.message });
+        console.error("[member-portal] consultation request failed", error);
+        return res.status(500).json({ message: "Không thể gửi yêu cầu tư vấn. Vui lòng thử lại." });
+    }
+});
 exports.memberPortalRoutes.patch("/profile", async (req, res) => {
     try {
         const user = await (0, authorization_1.requireRole)(req, "MEMBER");
@@ -177,6 +303,10 @@ exports.memberPortalRoutes.patch("/profile", async (req, res) => {
         const address = hasAddress ? String(req.body.address ?? "").trim() || null : undefined;
         const hasDateOfBirth = Object.prototype.hasOwnProperty.call(req.body ?? {}, "dateOfBirth");
         const dateOfBirth = !hasDateOfBirth ? undefined : String(req.body.dateOfBirth ?? "").trim() ? (0, auth_1.parseDateOnly)(String(req.body.dateOfBirth)) : null;
+        const hasSmsConsent = Object.prototype.hasOwnProperty.call(req.body ?? {}, "smsNotificationConsent");
+        if (hasSmsConsent && typeof req.body.smsNotificationConsent !== "boolean") {
+            return res.status(400).json({ message: "Lựa chọn nhận thông báo SMS không hợp lệ." });
+        }
         if (!fullName || !(0, auth_1.isVietnamPhone)(phone))
             return res.status(400).json({ message: "Họ tên và số điện thoại hợp lệ là bắt buộc." });
         if (email && !/^\S+@\S+\.\S+$/.test(email))
@@ -211,6 +341,7 @@ exports.memberPortalRoutes.patch("/profile", async (req, res) => {
                     email,
                     ...(address === undefined ? {} : { address }),
                     ...(dateOfBirth === undefined ? {} : { dateOfBirth }),
+                    ...(hasSmsConsent ? { smsNotificationConsent: req.body.smsNotificationConsent } : {}),
                 },
             });
             await tx.user.update({ where: { id: user.id }, data: { fullName, phone, email } });

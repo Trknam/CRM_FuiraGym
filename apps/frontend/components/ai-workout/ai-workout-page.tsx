@@ -23,6 +23,7 @@ export function AIWorkoutPage() {
                         summary: "Kế hoạch đã lưu",
                         rationale: "Đây là kế hoạch gần nhất được lưu trong PostgreSQL.",
                         safetyNote: data.data[0].notes || "",
+                        generationMode: data.data[0].aiModel === "Rule Engine (dự phòng)" ? "rule-engine-fallback" : "ai",
                         exerciseCount:
                             data.data[0].days?.reduce(
                                 (sum: number, day: any) => sum + day.exercises.length,

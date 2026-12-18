@@ -79,6 +79,7 @@ export function NotificationBell() {
         <div ref={containerRef} className="relative">
             <button
                 aria-label="Thông báo"
+                aria-expanded={open}
                 onClick={() => setOpen((value) => !value)}
                 className="relative grid h-10 w-10 place-items-center rounded-xl border border-[#e8ebf2] bg-white"
             >
@@ -90,12 +91,12 @@ export function NotificationBell() {
                 )}
             </button>
             {open && (
-                <div className="absolute right-0 top-12 z-50 w-[360px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#e8ebf2] bg-white shadow-xl">
-                    <div className="flex items-center justify-between border-b border-[#e8ebf2] px-4 py-3">
+                <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] z-[55] flex max-h-[calc(100dvh-5.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-w-0 flex-col overflow-hidden rounded-2xl border border-[#e8ebf2] bg-white shadow-xl sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-[360px] sm:max-w-[calc(100vw-2rem)] sm:max-h-[min(80dvh,520px)]">
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e8ebf2] px-4 py-3">
                         <div className="font-bold">Thông báo</div>
                         {unread > 0 && (
                             <button
-                                className="flex items-center gap-1 text-xs font-semibold text-[var(--primary)]"
+                                className="flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--primary)]"
                                 onClick={() => void readAll()}
                             >
                                 <CheckCheck size={14} />
@@ -103,7 +104,7 @@ export function NotificationBell() {
                             </button>
                         )}
                     </div>
-                    <div className="max-h-[420px] overflow-y-auto">
+                    <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
                         {items.length === 0 ? (
                             <div className="px-4 py-8 text-center text-sm text-[var(--muted)]">
                                 Chưa có thông báo.
@@ -114,15 +115,15 @@ export function NotificationBell() {
                                     key={item.id}
                                     onClick={() => void read(item.id)}
                                     className={
-                                        "block w-full border-b border-[#f0f2f6] px-4 py-3 text-left hover:bg-[#fafbfc] " +
+                                        "block w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] border-b border-[#f0f2f6] px-4 py-3 text-left hover:bg-[#fafbfc] " +
                                         (item.isRead ? "" : "bg-blue-50/50")
                                     }
                                 >
-                                    <div className="text-sm font-semibold">{item.title}</div>
-                                    <div className="mt-1 text-xs leading-5 text-[var(--muted)]">
+                                    <div className="min-w-0 whitespace-normal break-words text-sm font-semibold [overflow-wrap:anywhere]">{item.title}</div>
+                                    <div className="mt-1 min-w-0 whitespace-normal break-words text-xs leading-5 text-[var(--muted)] [overflow-wrap:anywhere]">
                                         {item.message}
                                     </div>
-                                    <div className="mt-1 text-[10px] text-[#98a2b3]">
+                                    <div className="mt-1 whitespace-normal break-words text-[10px] text-[#98a2b3]">
                                         {new Date(item.createdAt).toLocaleString("vi-VN")}
                                     </div>
                                 </button>

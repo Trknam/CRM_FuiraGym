@@ -1,85 +1,55 @@
 @startuml
 !theme plain
-title Sequence - Luồng xử lý yêu cầu nghiệp vụ của FuiraGym
-autonumber
 skinparam defaultFontName Arial
-skinparam defaultFontSize 20
-skinparam sequenceTitleFontSize 22
-skinparam sequenceActorFontSize 20
-skinparam sequenceParticipantFontSize 20
-skinparam sequenceMessageFontSize 19
-skinparam sequenceGroupFontSize 19
-skinparam sequenceNoteFontSize 18
-skinparam sequenceReferenceFontSize 18
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
 skinparam sequenceArrowThickness 2
 skinparam ParticipantBorderThickness 2
 skinparam ParticipantFontStyle bold
 skinparam ActorFontStyle bold
 skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - TIẾP NHẬN REQUEST VÀ KIỂM TRA QUYỀN
+autonumber
 
-actor "Admin / Staff" as Staff
-actor "Hội viên" as Member
-boundary "Trình duyệt / Web UI" as UI
+actor "Admin / Staff" as User
+boundary "Web UI" as UI
 control "Frontend Next.js" as FE
-control "HTTP API" as API
-control "Express Routes" as Routes
-control "Authentication / Authorization" as Auth
-control "Business Service" as Service
+control "Express API" as API
+control "Routes" as Routes
+control "Authorization" as Auth
 database "PostgreSQL" as DB
-collections "Valkey Cache" as Cache
-participant "Gemini API" as Gemini
-participant "SePay API" as SePay
-control "Activity Service" as Activity
 
-Staff -> UI: Thực hiện nghiệp vụ quản lý
-Member -> UI: Sử dụng Member Portal
-UI -> FE: Gửi thao tác từ giao diện
+User -> UI: Thực hiện thao tác
+UI -> FE: Gửi yêu cầu
 FE -> API: Gửi HTTP request
-API -> Routes: Chuyển request đến route tương ứng
-Routes -> Auth: Xác thực session và kiểm tra quyền
-Auth -> DB: Đọc session / tài khoản
-DB --> Auth: Người dùng và vai trò
+API -> Routes: Chuyển đến route
+Routes -> Auth: Xác thực session và quyền
+Auth -> DB: Đọc session và tài khoản
+DB --> Auth: User và vai trò
 
-alt Chưa đăng nhập hoặc không đủ quyền
-    Auth --> Routes: 401 / 403
-    Routes --> API: Trả lỗi xác thực / phân quyền
-    API --> FE: HTTP error
-    FE --> UI: Hiển thị thông báo
-else Được phép thực hiện
-    Auth --> Routes: User + permissions
-    Routes -> Service: Thực hiện nghiệp vụ
-    Service -> DB: Đọc / ghi dữ liệu nghiệp vụ
-    DB --> Service: Kết quả xử lý
-
-    opt Nghiệp vụ có sử dụng cache
-        Service -> Cache: Đọc cache hoặc xóa cache sau cập nhật
-        Cache --> Service: Dữ liệu cache / kết quả
-    end
-
-    opt Tạo giáo án AI Workout
-        Service -> Gemini: Gửi prompt và danh sách bài tập đã lọc
-        Gemini --> Service: Kết quả AI
-    end
-
-    opt Đối soát chuyển khoản
-        Service -> SePay: Tra cứu giao dịch ngân hàng
-        SePay --> Service: Thông tin giao dịch
-    end
-
-    opt Nghiệp vụ có ghi nhận hoạt động
-        Service -> Activity: Ghi AuditLog / Notification
-        Activity -> DB: Lưu nhật ký và thông báo
-        DB --> Activity: Kết quả lưu
-        note right of Activity
-        Ghi nhận hoạt động là best-effort;
-        lỗi ghi log / notification không làm
-        đảo ngược nghiệp vụ đã hoàn tất.
-        end note
-    end
-
-    Service --> Routes: Kết quả nghiệp vụ
-    Routes --> API: HTTP response
-    API --> FE: Dữ liệu / trạng thái
-    FE --> UI: Cập nhật giao diện
+alt Chưa đăng nhập
+    Auth --> Routes: 401 - Unauthorized
+    Routes --> API: Trả lỗi xác thực
+    API --> FE: HTTP 401
+    FE --> UI: Yêu cầu đăng nhập
+else Không đủ quyền
+    Auth --> Routes: 403 - Forbidden
+    Routes --> API: Trả lỗi phân quyền
+    API --> FE: HTTP 403
+    FE --> UI: Thông báo không có quyền
+else Được phép
+    Auth --> Routes: User và permissions
+    Routes --> API: Cho phép xử lý nghiệp vụ
+    API --> FE: Tiếp tục request
+    FE --> UI: Chờ kết quả xử lý
 end
 @enduml

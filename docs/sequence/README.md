@@ -15,11 +15,11 @@ Bộ Sequence Diagram được rà soát và cập nhật theo luồng backend h
 | `07-ai-workout.puml` | Rule Engine, tìm kiếm vector tùy chọn, AI sinh giáo án, kiểm tra và lưu kế hoạch |
 | `08-gia-han-cong-khai.puml` | Gia hạn qua token, QR 7 phút, hội viên báo đã thanh toán và nhân viên xác minh |
 | `09-dashboard-bao-cao-audit.puml` | Dashboard, báo cáo và tra cứu AuditLog theo quyền |
-| `10-kien-truc-audit.puml` | Luồng tổng quát từ Web UI qua Express, xác thực, nghiệp vụ và dữ liệu |
-| `11-quan-ly-tai-khoan-phan-quyen.puml` | Admin tạo, sửa, duyệt, phân quyền và khóa tài khoản |
-| `12-quan-ly-goi-tap.puml` | Tạo, cập nhật và tạm dừng gói tập; làm mới cache |
-| `13-quan-ly-bai-tap-media.puml` | Quản lý bài tập, tải media, khai báo nguồn và Admin xác minh quyền media |
-| `14-member-portal.puml` | Hội viên xem hồ sơ, gói tập, PT, thanh toán, check-in và lịch tập |
+| `10-kien-truc-audit.puml`, `10b-*.puml`, `10c-*.puml` | Tiếp nhận request, xác thực quyền; xử lý service, cache; tích hợp AI, SePay và Audit |
+| `11-quan-ly-tai-khoan-phan-quyen.puml`, `11b-*.puml`, `11c-*.puml`, `11d-*.puml` | Xem danh sách, tạo tài khoản, cập nhật / duyệt và khóa tài khoản |
+| `12-quan-ly-goi-tap.puml`, `12b-*.puml`, `12c-*.puml` | Xem danh sách, tạo, cập nhật và ngừng kinh doanh gói tập |
+| `13-quan-ly-bai-tap-media.puml`, `13b-*.puml`, `13c-*.puml`, `13d-*.puml` | Tạo bài tập, tải media nội bộ, khai báo / xác minh media ngoài và hội viên xem nội dung |
+| `14-member-portal.puml`, `14b-*.puml` đến `14f-*.puml` | Đăng nhập, tổng quan / gói tập, thông tin PT, thanh toán, check-in / lịch tập và cập nhật hồ sơ |
 | `00-shape-catalog.puml` | Phụ lục tham chiếu các kiểu khối PlantUML |
 
 Các biểu đồ nghiệp vụ từ `01` đến `14` sử dụng `!theme plain` và `autonumber`. File `00-shape-catalog.puml` chỉ là phụ lục minh họa các kiểu khối.

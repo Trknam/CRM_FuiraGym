@@ -10,6 +10,7 @@ import {
     CreditCard,
     Dumbbell,
     Mail,
+    MessageCircle,
     MapPin,
     Pencil,
     Phone,
@@ -28,6 +29,7 @@ type PortalData = {
         fullName: string;
         phone: string;
         email: string | null;
+        smsNotificationConsent: boolean;
         dateOfBirth: string | null;
         address: string | null;
         status: string;
@@ -40,8 +42,12 @@ type PortalData = {
     payments: any[];
     workoutPlans: any[];
     trainers: any[];
+    trainerAssignment: any | null;
+    trainerSessions: any[];
     exercises: any[];
     notifications: any[];
+    availablePackages: any[];
+    consultationRequests: any[];
 };
 
 const initialWorkoutForm = {
@@ -91,6 +97,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
     const [editingProfile, setEditingProfile] = useState(false);
     const [savingProfile, setSavingProfile] = useState(false);
     const [generatingWorkout, setGeneratingWorkout] = useState(false);
+    const [workoutNotice, setWorkoutNotice] = useState("");
     const [workoutFormCollapsed, setWorkoutFormCollapsed] = useState(false);
     const [workoutForm, setWorkoutForm] = useState(initialWorkoutForm);
     const [exerciseSearch, setExerciseSearch] = useState("");
@@ -100,6 +107,10 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
     const [selectedExercise, setSelectedExercise] = useState<ExerciseDetail | null>(null);
     const [memberQrImage, setMemberQrImage] = useState("");
     const [expandedWorkoutPlans, setExpandedWorkoutPlans] = useState<string[]>([]);
+    const [consultationPackageId, setConsultationPackageId] = useState("");
+    const [consultationNote, setConsultationNote] = useState("");
+    const [submittingConsultation, setSubmittingConsultation] = useState(false);
+    const [consultationNotice, setConsultationNotice] = useState("");
 
     async function load() {
         setLoading(true);
@@ -193,6 +204,33 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
         }
     }
 
+    async function submitPackageConsultation(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!consultationPackageId) {
+            setConsultationNotice("Vui lòng chọn gói tập muốn tư vấn.");
+            return;
+        }
+        setSubmittingConsultation(true);
+        setConsultationNotice("");
+        try {
+            const response = await fetch("/api/member-portal/consultations", {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ packageId: consultationPackageId, message: consultationNote }),
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message ?? "Không thể gửi yêu cầu tư vấn.");
+            setConsultationNotice(payload.message ?? "Đã gửi yêu cầu tư vấn thành công.");
+            setConsultationNote("");
+            await load();
+        } catch (e) {
+            setConsultationNotice(e instanceof Error ? e.message : "Không thể gửi yêu cầu tư vấn.");
+        } finally {
+            setSubmittingConsultation(false);
+        }
+    }
+
     async function openPaymentCheckout(payment: any) {
         setRenewing(true);
         setError("");
@@ -247,6 +285,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                     email: String(form.get("email") ?? ""),
                     address: String(form.get("address") ?? ""),
                     dateOfBirth: String(form.get("dateOfBirth") ?? ""),
+                    smsNotificationConsent: form.get("smsNotificationConsent") === "on",
                 }),
             });
             const payload = await response.json();
@@ -295,9 +334,10 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
         event.preventDefault();
         if (!data) return;
         setGeneratingWorkout(true);
+        setWorkoutNotice("");
         setError("");
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 40000);
+        const timeout = setTimeout(() => controller.abort(), 95000);
         try {
             const response = await fetch("/api/workouts", {
                 method: "POST",
@@ -310,6 +350,9 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
             if (!response.ok) throw new Error(payload.message ?? "Không thể tạo giáo án AI.");
             setWorkoutFormCollapsed(true);
             await load();
+            if (payload.data?.generationMode === "rule-engine-fallback") {
+                setWorkoutNotice("Dịch vụ AI đang quá tải nên hệ thống đã tạo giáo án dự phòng bằng Rule Engine. Giáo án vẫn được lưu; hãy kiểm tra kỹ trước khi áp dụng.");
+            }
         } catch (e) {
             setError(e instanceof Error && e.name === "AbortError"
                 ? "Yêu cầu tạo giáo án đã hết thời gian chờ. Kiểm tra kết nối và thử lại."
@@ -433,9 +476,41 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                     </div>
                 ) : (
                     <div className="rounded-xl bg-[var(--surface-subtle)] p-4 text-sm text-[var(--muted)]">
-                        Chưa có gói tập. Vui lòng liên hệ trung tâm để đăng ký gói.
+                        Chưa có gói tập. Bạn có thể chọn gói phù hợp bên dưới và gửi yêu cầu để Staff tư vấn.
                     </div>
                 )}
+                <div className="mt-6 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4 sm:p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 className="font-semibold">Tư vấn và chọn gói tập</h3>
+                            <p className="mt-1 text-sm text-[var(--muted)]">Chọn gói bạn quan tâm. Yêu cầu sẽ được chuyển đến nhân viên và lưu trong CRM để theo dõi.</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {data.member.branch.phone && <a className="btn btn-secondary" href={`tel:${data.member.branch.phone}`}><Phone size={15} /> Gọi trung tâm</a>}
+                            {data.member.branch.phone && <a className="btn btn-secondary" href={`https://zalo.me/${data.member.branch.phone.replace(/\D/g, "").replace(/^0/, "84")}`} target="_blank" rel="noreferrer"><MessageCircle size={15} /> Zalo</a>}
+                        </div>
+                    </div>
+                    {data.availablePackages.length ? <form className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-end" onSubmit={submitPackageConsultation}>
+                        <label className="text-sm font-semibold">Gói muốn tư vấn
+                            <select className="field mt-1" value={consultationPackageId} onChange={(event) => setConsultationPackageId(event.target.value)} required>
+                                <option value="">Chọn gói tập</option>
+                                {data.availablePackages.map((item) => <option key={item.id} value={item.id}>{item.name} · {formatMoney(item.price)} · {item.durationDays} ngày</option>)}
+                            </select>
+                        </label>
+                        <label className="text-sm font-semibold">Nội dung cần tư vấn <span className="font-normal text-[var(--muted)]">(không bắt buộc)</span>
+                            <input className="field mt-1" maxLength={500} value={consultationNote} onChange={(event) => setConsultationNote(event.target.value)} placeholder="Ví dụ: muốn tập buổi tối, cần tư vấn PT..." />
+                        </label>
+                        <button className="btn btn-primary" disabled={submittingConsultation || !consultationPackageId}><MessageCircle size={15} /> {submittingConsultation ? "Đang gửi..." : "Gửi yêu cầu tư vấn"}</button>
+                    </form> : <p className="mt-4 text-sm text-[var(--muted)]">Hiện chưa có gói tập đang mở bán. Bạn có thể liên hệ trung tâm qua hotline hoặc Zalo.</p>}
+                    {consultationNotice && <p role="status" className="mt-3 rounded-lg bg-white px-3 py-2 text-sm">{consultationNotice}</p>}
+                    {data.consultationRequests.length > 0 && <div className="mt-5 border-t border-[var(--border)] pt-4">
+                        <h4 className="text-sm font-semibold">Yêu cầu tư vấn gần đây</h4>
+                        <div className="mt-2 space-y-2">{data.consultationRequests.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+                            <div><div className="font-medium">{item.packageName}</div><div className="text-xs text-[var(--muted)]">{new Date(item.createdAt).toLocaleString("vi-VN")} · Nhân viên: {item.assignedTo}</div></div>
+                            <span className={`badge ${item.status === "Đã xử lý" ? "badge-success" : "badge-warning"}`}>{item.status}</span>
+                        </div>)}</div>
+                    </div>}
+                </div>
                 <div className="mt-6 border-t border-[var(--border)] pt-5">
                     <h3 className="font-semibold">Lịch sử gói tập</h3>
                     {data.memberships.length === 0 ? (
@@ -478,20 +553,45 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
 
                 <section id="trainer" className={section === "trainer" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                     <h2 className="text-lg font-bold">PT / Trainer</h2>
-                    <p className="mt-1 text-sm text-[var(--muted)]">Danh sách huấn luyện viên đang hoạt động tại trung tâm.</p>
-                    <div className="mt-4 space-y-3">
-                        {data.trainers.length === 0 ? (
-                            <p className="text-sm text-[var(--muted)]">Chưa có PT/Trainer.</p>
-                        ) : data.trainers.slice(0, 5).map((trainer) => (
-                            <div key={trainer.id} className="rounded-xl border border-[var(--border)] p-4">
-                                <div className="font-semibold">{trainer.fullName}</div>
-                                <div className="mt-1 text-sm text-[var(--muted)]">{trainer.specialty ?? "Huấn luyện thể hình"}</div>
-                                <div className="mt-2 grid gap-1 text-sm">
-                                    <div><span className="text-[var(--muted)]">SĐT:</span> {trainer.phone || "—"}</div>
-                                    <div><span className="text-[var(--muted)]">Giới thiệu:</span> {trainer.bio || "Chưa cập nhật"}</div>
+                    <p className="mt-1 text-sm text-[var(--muted)]">Thông tin PT được phân công trực tiếp cho hồ sơ hội viên của bạn.</p>
+                    {data.trainerAssignment?.trainer ? (
+                        <div className="mt-4 rounded-xl border border-[var(--border)] p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                    <div className="font-semibold">{data.trainerAssignment.trainer.fullName}</div>
+                                    <div className="mt-1 text-sm text-[var(--muted)]">{data.trainerAssignment.trainer.specialty || "Huấn luyện thể hình"}</div>
                                 </div>
+                                <span className="badge badge-success">Đang phụ trách</span>
                             </div>
-                        ))}
+                            <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                                <div><span className="text-[var(--muted)]">Số điện thoại:</span> {data.trainerAssignment.trainer.phone || "—"}</div>
+                                <div><span className="text-[var(--muted)]">Email:</span> {data.trainerAssignment.trainer.email || "—"}</div>
+                                <div><span className="text-[var(--muted)]">Phí PT / giờ:</span> {data.trainerAssignment.trainer.hourlyRate == null ? "Liên hệ trung tâm" : formatMoney(data.trainerAssignment.trainer.hourlyRate)}</div>
+                                <div><span className="text-[var(--muted)]">Ngày bắt đầu:</span> {formatDate(data.trainerAssignment.startedAt)}</div>
+                            </div>
+                            <p className="mt-3 text-sm text-[var(--muted)]">{data.trainerAssignment.trainer.bio || "PT chưa cập nhật phần giới thiệu."}</p>
+                        </div>
+                    ) : (
+                        <div className="mt-4 rounded-xl border border-dashed border-[var(--border)] p-5 text-sm text-[var(--muted)]">Bạn chưa được phân công PT riêng. Vui lòng liên hệ nhân viên trung tâm nếu muốn đăng ký huấn luyện cá nhân.</div>
+                    )}
+                    <div className="mt-6">
+                        <h3 className="font-semibold">Lịch buổi tập với PT</h3>
+                        <div className="mt-3 space-y-3">
+                            {data.trainerSessions.length === 0 ? <p className="text-sm text-[var(--muted)]">Chưa có lịch buổi tập PT.</p> : data.trainerSessions.map((session) => (
+                                <div key={session.id} className="rounded-xl border border-[var(--border)] p-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="font-semibold">{session.title}</div>
+                                        <span className={`badge ${session.status === "SCHEDULED" ? "badge-warning" : session.status === "COMPLETED" ? "badge-success" : "badge-neutral"}`}>{session.status === "SCHEDULED" ? "Đã lên lịch" : session.status === "COMPLETED" ? "Đã hoàn thành" : session.status === "NO_SHOW" ? "Vắng mặt" : "Đã hủy"}</span>
+                                    </div>
+                                    <div className="mt-2 grid gap-1 text-sm text-[var(--muted)] sm:grid-cols-2">
+                                        <div>Thời gian: {new Date(session.scheduledStart).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" })} – {new Date(session.scheduledEnd).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</div>
+                                        <div>PT: {session.trainer?.fullName || "—"}</div>
+                                        {session.workoutPlan?.goal && <div>Giáo án: {session.workoutPlan.goal}</div>}
+                                    </div>
+                                    {session.note && <p className="mt-2 text-sm">{session.note}</p>}
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </section>
             </div>
@@ -553,6 +653,7 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
             <section id="ai-workout" className={section === "ai-workout" ? "card scroll-mt-6 p-4 sm:p-6" : "hidden"}>
                 <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><Sparkles size={18} className="text-[#635bff]" /><h2 className="text-lg font-bold">Tạo AI Workout</h2></div><button type="button" onClick={() => setWorkoutFormCollapsed((value) => !value)} aria-expanded={!workoutFormCollapsed} className="text-xs font-semibold text-[#635bff]">{workoutFormCollapsed ? "Mở biểu mẫu" : "Thu gọn biểu mẫu"}</button></div>
                 <p className="mt-1 text-sm text-[var(--muted)]">Tạo giáo án cá nhân hóa, lưu vào tài khoản và xem lại ở bên dưới.</p>
+                {workoutNotice && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{workoutNotice}</p>}
                 <form className={`${workoutFormCollapsed ? "hidden" : "mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4"}`} onSubmit={generateWorkout}>
                     <label className="text-sm font-semibold">Mục tiêu<select className="field mt-2" value={workoutForm.goal} onChange={(e) => setWorkoutForm({ ...workoutForm, goal: e.target.value })}><option>Tăng cơ</option><option>Giảm mỡ</option><option>Tăng sức mạnh</option><option>Cải thiện thể lực</option></select></label>
                     <label className="text-sm font-semibold">Trình độ<select className="field mt-2" value={workoutForm.level} onChange={(e) => setWorkoutForm({ ...workoutForm, level: e.target.value })}><option>Beginner</option><option>Intermediate</option><option>Advanced</option></select></label>
@@ -572,6 +673,12 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div><h2 className="text-lg font-bold">AI Workout & lịch tập đã lưu</h2><p className="mt-1 text-sm text-[var(--muted)]">Các kế hoạch được lưu trực tiếp trong PostgreSQL.</p></div>
                     {data.workoutPlans.length > 0 && <button className="btn btn-secondary" onClick={() => window.print()}>In lịch tập</button>}
+                </div>
+                <div className="mt-5 rounded-xl border border-[var(--border)] p-4">
+                    <h3 className="font-semibold">Lịch buổi tập với PT</h3>
+                    <div className="mt-3 space-y-2">
+                        {data.trainerSessions.length === 0 ? <p className="text-sm text-[var(--muted)]">Chưa có lịch buổi tập PT.</p> : data.trainerSessions.map((session) => <div key={session.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[var(--surface-subtle)] p-3"><div><div className="font-medium">{session.title}</div><div className="mt-1 text-xs text-[var(--muted)]">{new Date(session.scheduledStart).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" })} · PT: {session.trainer?.fullName || "—"}</div></div><span className={`badge ${session.status === "SCHEDULED" ? "badge-warning" : session.status === "COMPLETED" ? "badge-success" : "badge-neutral"}`}>{session.status === "SCHEDULED" ? "Đã lên lịch" : session.status === "COMPLETED" ? "Đã hoàn thành" : session.status === "NO_SHOW" ? "Vắng mặt" : "Đã hủy"}</span></div>)}
+                    </div>
                 </div>
                 <div className="mt-5 space-y-4">
                     {data.workoutPlans.length === 0 ? <p className="text-sm text-[var(--muted)]">Chưa có kế hoạch tập luyện.</p> : data.workoutPlans.map((plan) => (
@@ -647,6 +754,10 @@ export function MemberPortal({ section = "overview" }: { section?: MemberPortalS
                             <label className="block text-sm font-semibold">Email<input className="field mt-2" type="email" name="email" defaultValue={data.member.email ?? ""} /></label>
                             <label className="block text-sm font-semibold">Ngày sinh<input className="field mt-2" type="date" name="dateOfBirth" defaultValue={data.member.dateOfBirth ? data.member.dateOfBirth.slice(0, 10) : ""} /></label>
                             <label className="block text-sm font-semibold">Địa chỉ<textarea className="field mt-2 min-h-24" name="address" defaultValue={data.member.address ?? ""} /></label>
+                            <label className="flex items-start gap-3 rounded-xl border border-[var(--border)] p-3 text-sm">
+                                <input type="checkbox" name="smsNotificationConsent" defaultChecked={data.member.smsNotificationConsent} className="mt-1 h-4 w-4 accent-[var(--primary)]" />
+                                <span><span className="font-semibold">Đồng ý nhận SMS nhắc gói tập sắp hết hạn</span><span className="mt-1 block text-xs font-normal text-[var(--muted)]">Chỉ gửi tin nhắn chăm sóc liên quan đến gói tập. Bạn có thể bỏ chọn bất cứ lúc nào.</span></span>
+                            </label>
                             <div className="flex justify-end gap-2"><button type="button" className="btn btn-secondary" onClick={() => setEditingProfile(false)}>Hủy</button><button className="btn btn-primary" disabled={savingProfile}>{savingProfile ? "Đang lưu..." : "Lưu thay đổi"}</button></div>
                         </div>
                     </form>

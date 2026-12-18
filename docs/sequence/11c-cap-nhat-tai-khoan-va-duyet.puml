@@ -1,0 +1,47 @@
+@startuml
+!theme plain
+skinparam defaultFontName Arial
+skinparam defaultFontSize 25
+skinparam titleFontSize 36
+skinparam titleFontStyle bold
+skinparam sequenceActorFontSize 26
+skinparam sequenceParticipantFontSize 25
+skinparam sequenceMessageFontSize 23
+skinparam sequenceGroupFontSize 23
+skinparam sequenceNoteFontSize 21
+skinparam sequenceArrowThickness 2
+skinparam ParticipantBorderThickness 2
+skinparam ParticipantFontStyle bold
+skinparam ActorFontStyle bold
+skinparam SequenceMessageFontStyle bold
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 120
+skinparam ParticipantMargin 120
+title BIỂU ĐỒ TUẦN TỰ - CẬP NHẬT TÀI KHOẢN VÀ DUYỆT HỘI VIÊN
+autonumber
+
+actor "Admin" as Admin
+boundary "Giao diện tài khoản" as UI
+control "Users Routes" as Users
+database "PostgreSQL" as DB
+control "Activity Service" as Activity
+
+Admin -> UI: Chọn tài khoản cần cập nhật
+UI -> Users: PATCH /api/users
+Users -> DB: Kiểm tra tài khoản và ràng buộc
+
+alt Dữ liệu hợp lệ
+    Users -> DB: Cập nhật role, memberId, trạng thái hoặc mật khẩu
+    DB --> Users: Tài khoản đã cập nhật
+    opt Duyệt hoặc từ chối tài khoản Hội viên
+        Users -> DB: Tạo thông báo cho Hội viên
+        DB --> Users: Đã tạo thông báo
+    end
+    Users -> Activity: Ghi AuditLog
+    Users --> UI: Trả tài khoản mới
+    UI --> Admin: Hiển thị kết quả
+else Vi phạm ràng buộc
+    Users --> UI: 400 / 404 / 409
+    UI --> Admin: Hiển thị lý do từ chối
+end
+@enduml

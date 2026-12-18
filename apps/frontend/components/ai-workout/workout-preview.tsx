@@ -12,6 +12,8 @@ export function WorkoutPreview({
         rationale: string;
         safetyNote: string;
         exerciseCount: number;
+        generationMode?: "ai" | "rule-engine-fallback";
+        fallbackReason?: string | null;
     };
 }) {
     const { plan } = result;
@@ -45,8 +47,8 @@ export function WorkoutPreview({
                         <Printer size={14} />
                         In kế hoạch
                     </button>
-                    <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                        AI Generated
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${result.generationMode === "rule-engine-fallback" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
+                        {result.generationMode === "rule-engine-fallback" ? "Rule Engine dự phòng" : "AI Generated"}
                     </span>
                 </div>
             </div>
@@ -67,6 +69,7 @@ export function WorkoutPreview({
             <div className="mb-5 rounded-xl border border-[#e8ebf2] p-4">
                 <p className="text-sm font-semibold">{result.summary}</p>
                 <p className="mt-2 text-sm leading-6 text-[#667085]">{result.rationale}</p>
+                {result.fallbackReason ? <p className="mt-2 text-xs text-amber-800">Lý do chuyển dự phòng: {result.fallbackReason}</p> : null}
             </div>
             <div className={expanded ? "max-h-[560px] overflow-y-auto pr-2 [scrollbar-width:thin] print:max-h-none print:overflow-visible print:pr-0" : "hidden print:block"}>
                 <div className="grid gap-3">
