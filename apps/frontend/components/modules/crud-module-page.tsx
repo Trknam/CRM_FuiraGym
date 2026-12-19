@@ -589,7 +589,38 @@ export function CrudModulePage({
                             </div>
                         </div>
                     </div>
-                    <div className={moduleKey === "crm" ? "w-full overflow-hidden" : "overflow-x-auto"}>
+                    {moduleKey === "crm" && !loading && !loadError && (
+                        <div className="space-y-3 p-3 md:hidden">
+                            {filtered.map((item) => (
+                                <article key={item.id} className="rounded-xl border border-[var(--border)] bg-white p-3 shadow-sm">
+                                    <div className="flex items-start gap-2">
+                                        {selectionMode && <input type="checkbox" aria-label={`Chọn ${displayFieldValue(item, "member")}`} checked={selectedIds.includes(item.id)} onChange={() => toggleSelection(item.id)} className="mt-1" />}
+                                        <div className="min-w-0 flex-1">
+                                            <h3 className="break-words text-sm font-bold text-[var(--foreground)]">{displayFieldValue(item, "member")}</h3>
+                                            <p className="mt-0.5 break-words text-xs text-[var(--muted)]">{displayFieldValue(item, "memberPhone")} · {displayFieldValue(item, "memberEmail")}</p>
+                                        </div>
+                                        {canUpdate && !readOnly && <button type="button" aria-label="Sửa" className="btn btn-secondary !p-2" onClick={() => openEdit(item)}><Pencil size={15} /></button>}
+                                        {canDelete && !readOnly && <button type="button" aria-label={removeActionLabel} className="btn btn-danger !p-2" onClick={() => remove(item.id)}>{removeIcon === "trash" ? <Trash2 size={15} /> : removeIcon === "user-off" ? <UserRoundX size={15} /> : <CirclePause size={15} />}</button>}
+                                    </div>
+                                    <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 border-t border-[var(--border)] pt-3">
+                                        {columns.filter((key) => !["member", "memberPhone", "memberEmail", "note", "outcome", "nextAction", "createdBy"].includes(key)).map((key) => {
+                                            const field = fields.find((candidate) => candidate.key === key);
+                                            const value = displayValue(field, displayFieldValue(item, key));
+                                            return <div key={key} className="min-w-0">
+                                                <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">{columnLabels[key] ?? field?.label ?? key}</p>
+                                                <div className="mt-1 break-words text-xs text-[var(--foreground)]">{field?.options || field?.optionsEndpoint ? <span className={statusTone(value)}>{value}</span> : value}</div>
+                                            </div>;
+                                        })}
+                                    </div>
+                                    {columns.filter((key) => ["note", "outcome", "nextAction", "createdBy"].includes(key)).map((key) => <div key={key} className="mt-3 border-t border-[var(--border)] pt-2">
+                                        <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">{columnLabels[key] ?? key}</p>
+                                        <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--foreground)]">{displayFieldValue(item, key)}</p>
+                                    </div>)}
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                    <div className={moduleKey === "crm" ? "hidden w-full overflow-x-auto md:block" : "overflow-x-auto"}>
                         {moduleKey !== "crm" && <p className="border-b border-[var(--border)] px-4 py-2 text-[11px] text-[var(--muted)] sm:hidden">Vuốt ngang bảng để xem thêm thông tin và các nút thao tác.</p>}
                         {loading ? (
                             <div className="p-12 text-center text-sm text-[var(--muted)]">
@@ -600,7 +631,7 @@ export function CrudModulePage({
                         ) : (
                             <table
                                 className={`w-full ${moduleKey === "crm" ? "crm-activity-table" : "min-w-[760px]"} text-left text-sm`}
-                                style={moduleKey === "crm" ? { tableLayout: "fixed" } : tableMinWidth ? { minWidth: `${tableMinWidth}px` } : undefined}
+                                style={moduleKey === "crm" ? { minWidth: "1440px", tableLayout: "auto" } : tableMinWidth ? { minWidth: `${tableMinWidth}px` } : undefined}
                             >
                                 <thead className="bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
                                     <tr>
@@ -620,7 +651,7 @@ export function CrudModulePage({
                                             </th>
                                         )}
                                         {columns.map((key) => (
-                                            <th key={key} className={moduleKey === "crm" ? "px-2 py-3" : "px-5 py-3"}>
+                                            <th key={key} className={moduleKey === "crm" ? "whitespace-normal break-words px-2 py-3" : "px-5 py-3"}>
                                                 {columnLabels[key] ??
                                                     fields.find((f) => f.key === key)?.label ??
                                                     key}
@@ -653,7 +684,7 @@ export function CrudModulePage({
                                                 const rawValue = displayFieldValue(item, key);
                                                 const value = displayValue(field, rawValue);
                                                 return (
-                                                    <td key={key} className={moduleKey === "crm" ? "crm-activity-cell px-2 py-3 align-top" : "px-5 py-3"}>
+                                                    <td key={key} className={moduleKey === "crm" ? "crm-activity-cell break-words px-2 py-3 align-top" : "px-5 py-3"}>
                                                         {index === 0 ? (
                                                             <span className="font-semibold">
                                                                 {value}
