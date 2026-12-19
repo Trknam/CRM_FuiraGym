@@ -235,10 +235,19 @@ exports.memberPortalRoutes.post("/consultations", async (req, res) => {
         if (existing)
             return res.status(409).json({ message: "Bạn đã có yêu cầu tư vấn gói này đang chờ Staff xử lý." });
         let assignees = await prisma_1.prisma.user.findMany({
-            where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE" },
+            where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE", userBranches: { some: { branchId: member.branchId } } },
             select: { id: true, fullName: true },
             orderBy: { createdAt: "asc" },
         });
+        // Cơ sở chỉ có một địa điểm: nếu tài khoản Staff chưa được gắn bản ghi
+        // userBranches, vẫn giao yêu cầu cho Staff đang hoạt động trước Admin.
+        if (!assignees.length) {
+            assignees = await prisma_1.prisma.user.findMany({
+                where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE" },
+                select: { id: true, fullName: true },
+                orderBy: { createdAt: "asc" },
+            });
+        }
         if (!assignees.length) {
             assignees = await prisma_1.prisma.user.findMany({
                 where: { role: "SUPER_ADMIN", isActive: true, approvalStatus: "ACTIVE" },
@@ -248,21 +257,38 @@ exports.memberPortalRoutes.post("/consultations", async (req, res) => {
         }
         const assignee = assignees[0];
         if (!assignee)
-            return res.status(503).json({ message: "Hiện chưa có nhân viên đang hoạt động để tiếp nhận yêu cầu. Vui lòng liên hệ hotline." });
+            return res.status(503).json({ message: "Hiện chưa có nhân viên đang hoạt động để tiếp nhận yêu cầu. Vui lòng thử lại sau." });
         const note = `${notePrefix}${message ? ` Nội dung: ${message}` : " Hội viên đề nghị được liên hệ tư vấn."}`;
-        const activity = await prisma_1.prisma.crmActivity.create({
-            data: {
-                branchId: member.branchId,
-                memberId: member.id,
-                createdById: user.id,
-                assignedToId: assignee.id,
-                type: "CONSULTATION",
-                note,
-                priority: "NORMAL",
-                nextAction: "Liên hệ hội viên để tư vấn và xác nhận gói tập.",
-                status: "PENDING",
-            },
-            select: { id: true, createdAt: true },
+        const activity = await prisma_1.prisma.$transaction(async (tx) => {
+            const createdActivity = await tx.crmActivity.create({
+                data: {
+                    branchId: member.branchId,
+                    memberId: member.id,
+                    createdById: user.id,
+                    assignedToId: assignee.id,
+                    type: "CONSULTATION",
+                    note,
+                    priority: "NORMAL",
+                    nextAction: "Liên hệ hội viên qua Web Chat để tư vấn và xác nhận gói tập.",
+                    status: "PENDING",
+                },
+                select: { id: true, createdAt: true },
+            });
+            const conversation = await tx.supportConversation.create({
+                data: {
+                    branchId: member.branchId,
+                    memberId: member.id,
+                    createdById: user.id,
+                    assignedToId: assignee.id,
+                    crmActivityId: createdActivity.id,
+                    subject: `Tư vấn gói tập: ${gymPackage.name}`,
+                    category: "PACKAGE",
+                    status: "OPEN",
+                    messages: { create: { senderId: user.id, body: message || `Tôi muốn được tư vấn gói ${gymPackage.name}.` } },
+                },
+                select: { id: true },
+            });
+            return { ...createdActivity, conversationId: conversation.id };
         });
         try {
             await prisma_1.prisma.notification.create({
@@ -270,9 +296,9 @@ exports.memberPortalRoutes.post("/consultations", async (req, res) => {
                     userId: assignee.id,
                     type: "MEMBER_PACKAGE_CONSULTATION",
                     title: "Yêu cầu tư vấn gói tập mới",
-                    message: `${member.fullName} (${member.phone}) muốn được tư vấn gói ${gymPackage.name}.`,
-                    entity: "crm",
-                    entityId: activity.id,
+                    message: `${member.fullName} (${member.phone}) muốn được tư vấn gói ${gymPackage.name}. Mở Web Chat để trao đổi.`,
+                    entity: "support",
+                    entityId: activity.conversationId,
                 },
             });
         }
@@ -280,7 +306,7 @@ exports.memberPortalRoutes.post("/consultations", async (req, res) => {
             console.error("[member-portal] consultation notification failed", notificationError);
         }
         await (0, activity_1.recordActivity)({ req, action: "đã gửi yêu cầu tư vấn gói tập", entity: "crm", entityId: activity.id, targetName: member.fullName, branchId: member.branchId, details: gymPackage.name, notify: false });
-        return res.status(201).json({ data: { id: activity.id, packageName: gymPackage.name, status: "Chưa xử lý", assignedTo: assignee.fullName, createdAt: activity.createdAt }, message: "Đã gửi yêu cầu. Nhân viên sẽ liên hệ với bạn sớm." });
+        return res.status(201).json({ data: { id: activity.id, conversationId: activity.conversationId, packageName: gymPackage.name, status: "Chưa xử lý", assignedTo: assignee.fullName, createdAt: activity.createdAt }, message: "Đã gửi yêu cầu. Nhân viên phụ trách sẽ trao đổi với bạn qua Web Chat." });
     }
     catch (error) {
         const status = error?.status;

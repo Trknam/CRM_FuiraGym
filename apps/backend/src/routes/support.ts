@@ -8,12 +8,25 @@ export const supportRoutes = Router();
 const categories = new Set(["PACKAGE", "PAYMENT", "MEMBERSHIP", "TRAINING", "ACCOUNT", "GENERAL"]);
 const statuses = new Set(["OPEN", "WAITING", "IN_PROGRESS", "RESOLVED", "CLOSED"]);
 
+// Hotline is read from the same center record maintained in General Settings.
+supportRoutes.get("/contact", async (req, res) => {
+  try {
+    await requireUser(req);
+    const branchId = await getMainBranchId();
+    const center = await prisma.branch.findUnique({ where: { id: branchId }, select: { name: true, phone: true, email: true } });
+    return res.json({ data: center ?? { name: "FuiraGym", phone: null, email: null } });
+  } catch (error) { const status = (error as any)?.status; return res.status(status ?? 500).json({ message: status ? (error as any).message : "Không thể tải thông tin liên hệ trung tâm." }); }
+});
+
 async function scopeFor(user: any) {
   if (user.role === "MEMBER") {
     const linked = await prisma.user.findUnique({ where: { id: user.id }, select: { memberId: true } });
     if (!linked?.memberId) return { memberId: "__none__" };
     return { memberId: linked.memberId };
   }
+  // Staff được truy cập các cuộc trò chuyện được giao cho chính mình,
+  // kể cả khi hồ sơ phân công cũ chưa có liên kết userBranches đầy đủ.
+  if (user.role === "STAFF") return { assignedToId: user.id };
   return { branchId: await getMainBranchId() };
 }
 
@@ -47,7 +60,10 @@ supportRoutes.post("/conversations", async (req, res) => {
     const body = String(req.body?.message ?? "").trim();
     const category = String(req.body?.category ?? "GENERAL");
     if (!subject || !body || body.length > 4000 || !categories.has(category)) return res.status(400).json({ message: "Vui lòng nhập tiêu đề, nội dung hợp lệ và chọn chủ đề." });
-    const staff = await prisma.user.findMany({ where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE", userBranches: { some: { branchId: member.branchId } } }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 1 });
+    let staff = await prisma.user.findMany({ where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE", userBranches: { some: { branchId: member.branchId } } }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 1 });
+    // Single-location deployment: nếu Staff chưa được gắn userBranches,
+    // vẫn ưu tiên giao cho Staff đang hoạt động thay vì đẩy thẳng lên Admin.
+    if (!staff.length) staff = await prisma.user.findMany({ where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE" }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 1 });
     const admin = staff.length ? [] : await prisma.user.findMany({ where: { role: "SUPER_ADMIN", isActive: true, approvalStatus: "ACTIVE" }, select: { id: true }, take: 1 });
     const assigneeId = staff[0]?.id ?? admin[0]?.id ?? null;
     const conversation = await prisma.supportConversation.create({ data: {
@@ -100,7 +116,7 @@ supportRoutes.patch("/conversations/:id", async (req, res) => {
   try {
     const user = await requireUser(req);
     if (!canManage(user)) return res.status(403).json({ message: "Bạn không có quyền cập nhật hội thoại." });
-    const conversation = await prisma.supportConversation.findFirst({ where: { id: req.params.id, branchId: await getMainBranchId(), ...(user.role === "STAFF" ? { assignedToId: user.id } : {}) } });
+    const conversation = await prisma.supportConversation.findFirst({ where: { id: req.params.id, ...(user.role === "STAFF" ? { assignedToId: user.id } : { branchId: await getMainBranchId() }) } });
     if (!conversation) return res.status(404).json({ message: "Không tìm thấy hội thoại." });
     const status = String(req.body?.status ?? "");
     const data: any = {};
@@ -113,6 +129,9 @@ supportRoutes.patch("/conversations/:id", async (req, res) => {
     }
     if (!Object.keys(data).length) return res.status(400).json({ message: "Không có thay đổi hợp lệ." });
     const updated = await prisma.supportConversation.update({ where: { id: conversation.id }, data, select: { id: true, status: true, assignedToId: true } });
+    if (conversation.crmActivityId && data.assignedToId) {
+      await prisma.crmActivity.update({ where: { id: conversation.crmActivityId }, data: { assignedToId: data.assignedToId } });
+    }
     return res.json({ data: updated });
   } catch (error) { const status = (error as any)?.status; return res.status(status ?? 500).json({ message: status ? (error as any).message : "Không thể cập nhật hội thoại." }); }
 });

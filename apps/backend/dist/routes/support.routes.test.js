@@ -43,6 +43,16 @@ function memberSession(t) {
     } : null);
     stub(t, prisma_1.prisma.user, "findUnique", async () => ({ memberId: "member-1" }));
 }
+(0, node_test_1.default)("Support contact returns the hotline configured in center information", async (t) => {
+    memberSession(t);
+    stub(t, prisma_1.prisma.branch, "findFirst", async () => ({ id: branchId }));
+    stub(t, prisma_1.prisma.branch, "findUnique", async () => ({ name: "FuiraGym", phone: "0901234567", email: "hello@fuiragym.site" }));
+    await withServer(async (url) => {
+        const response = await fetch(`${url}/api/support/contact`, { headers: { cookie: `gymcrm_session=${token}` } });
+        strict_1.default.equal(response.status, 200);
+        strict_1.default.deepEqual((await response.json()).data, { name: "FuiraGym", phone: "0901234567", email: "hello@fuiragym.site" });
+    });
+});
 (0, node_test_1.default)("Member creates a persisted support conversation and notifies an active Staff", async (t) => {
     memberSession(t);
     stub(t, prisma_1.prisma.member, "findUnique", async () => ({ id: "member-1", branchId, fullName: "Hội viên test" }));
@@ -70,6 +80,29 @@ function memberSession(t) {
         const response = await fetch(`${url}/api/support/conversations/not-owned/messages`, { headers: { cookie: `gymcrm_session=${token}` } });
         strict_1.default.equal(response.status, 404);
     });
+});
+(0, node_test_1.default)("Member replies notify the conversation's assigned Staff instead of routing to Admin", async (t) => {
+    memberSession(t);
+    stub(t, prisma_1.prisma.supportConversation, "findFirst", async () => ({
+        id: "conversation-1", memberId: "member-1", assignedToId: "staff-1", status: "OPEN",
+    }));
+    let notificationArgs;
+    stub(t, prisma_1.prisma, "$transaction", async (callback) => callback({
+        supportMessage: { create: async () => ({ id: "message-1", body: "Tôi muốn hỏi thêm", sender: { id: "member-user", fullName: "Hội viên test", role: "MEMBER" } }) },
+        supportConversation: { update: async () => ({}) },
+        notification: { create: async (args) => { notificationArgs = args; return {}; } },
+    }));
+    await withServer(async (url) => {
+        const response = await fetch(`${url}/api/support/conversations/conversation-1/messages`, {
+            method: "POST",
+            headers: { cookie: `gymcrm_session=${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ body: "Tôi muốn hỏi thêm" }),
+        });
+        strict_1.default.equal(response.status, 201);
+    });
+    strict_1.default.equal(notificationArgs.data.userId, "staff-1");
+    strict_1.default.equal(notificationArgs.data.entity, "support");
+    strict_1.default.equal(notificationArgs.data.entityId, "conversation-1");
 });
 (0, node_test_1.default)("Support chat rejects unauthenticated requests", async () => {
     await withServer(async (url) => {

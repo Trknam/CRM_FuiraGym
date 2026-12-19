@@ -51,8 +51,12 @@ function mockMember(t) {
     stub(t, prisma_1.prisma.gymPackage, "findFirst", async () => ({ id: "package-1", name: "Gói 3 tháng" }));
     stub(t, prisma_1.prisma.crmActivity, "findFirst", async () => null);
     let activityArgs;
+    let conversationArgs;
     let notificationArgs;
-    stub(t, prisma_1.prisma.crmActivity, "create", async (args) => { activityArgs = args; return { id: "consultation-1", createdAt: new Date("2026-12-18T03:00:00.000Z") }; });
+    stub(t, prisma_1.prisma, "$transaction", async (callback) => callback({
+        crmActivity: { create: async (args) => { activityArgs = args; return { id: "consultation-1", createdAt: new Date("2026-12-18T03:00:00.000Z") }; } },
+        supportConversation: { create: async (args) => { conversationArgs = args; return { id: "conversation-1" }; } },
+    }));
     stub(t, prisma_1.prisma.notification, "create", async (args) => { notificationArgs = args; return {}; });
     await requestApp(async (url) => {
         const response = await fetch(`${url}/api/member-portal/consultations`, {
@@ -63,6 +67,7 @@ function mockMember(t) {
         strict_1.default.equal(response.status, 201);
         const body = await response.json();
         strict_1.default.equal(body.data.id, "consultation-1");
+        strict_1.default.equal(body.data.conversationId, "conversation-1");
         strict_1.default.match(body.message, /Đã gửi yêu cầu/);
     });
     strict_1.default.equal(activityArgs.data.memberId, "member-1");
@@ -73,7 +78,12 @@ function mockMember(t) {
     strict_1.default.match(activityArgs.data.note, /Gói 3 tháng/);
     strict_1.default.match(activityArgs.data.note, /Muốn tập buổi tối/);
     strict_1.default.equal(notificationArgs.data.userId, "staff-1");
-    strict_1.default.equal(notificationArgs.data.entityId, "consultation-1");
+    strict_1.default.equal(conversationArgs.data.memberId, "member-1");
+    strict_1.default.equal(conversationArgs.data.assignedToId, "staff-1");
+    strict_1.default.equal(conversationArgs.data.crmActivityId, "consultation-1");
+    strict_1.default.equal(conversationArgs.data.messages.create.senderId, "member-user");
+    strict_1.default.equal(notificationArgs.data.entity, "support");
+    strict_1.default.equal(notificationArgs.data.entityId, "conversation-1");
 });
 (0, node_test_1.default)("Member package consultation rejects a duplicate pending request", async (t) => {
     mockMember(t);

@@ -243,6 +243,15 @@ memberPortalRoutes.post("/consultations", async (req, res) => {
       select: { id: true, fullName: true },
       orderBy: { createdAt: "asc" },
     });
+    // Cơ sở chỉ có một địa điểm: nếu tài khoản Staff chưa được gắn bản ghi
+    // userBranches, vẫn giao yêu cầu cho Staff đang hoạt động trước Admin.
+    if (!assignees.length) {
+      assignees = await prisma.user.findMany({
+        where: { role: "STAFF", isActive: true, approvalStatus: "ACTIVE" },
+        select: { id: true, fullName: true },
+        orderBy: { createdAt: "asc" },
+      });
+    }
     if (!assignees.length) {
       assignees = await prisma.user.findMany({
         where: { role: "SUPER_ADMIN", isActive: true, approvalStatus: "ACTIVE" },

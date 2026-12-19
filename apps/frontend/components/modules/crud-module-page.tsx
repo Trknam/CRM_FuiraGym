@@ -589,8 +589,8 @@ export function CrudModulePage({
                             </div>
                         </div>
                     </div>
-                    <div className="overflow-x-auto">
-                        <p className="border-b border-[var(--border)] px-4 py-2 text-[11px] text-[var(--muted)] sm:hidden">Vuốt ngang bảng để xem thêm thông tin và các nút thao tác.</p>
+                    <div className={moduleKey === "crm" ? "w-full overflow-hidden" : "overflow-x-auto"}>
+                        {moduleKey !== "crm" && <p className="border-b border-[var(--border)] px-4 py-2 text-[11px] text-[var(--muted)] sm:hidden">Vuốt ngang bảng để xem thêm thông tin và các nút thao tác.</p>}
                         {loading ? (
                             <div className="p-12 text-center text-sm text-[var(--muted)]">
                                 Đang tải dữ liệu...
@@ -599,8 +599,8 @@ export function CrudModulePage({
                             <div className="p-12 text-center text-sm text-red-700">Không thể hiển thị danh sách do lỗi tải dữ liệu. Hãy thử tải lại ở thông báo phía trên.</div>
                         ) : (
                             <table
-                                className="w-full min-w-[760px] text-left text-sm"
-                                style={tableMinWidth ? { minWidth: `${tableMinWidth}px` } : undefined}
+                                className={`w-full ${moduleKey === "crm" ? "crm-activity-table" : "min-w-[760px]"} text-left text-sm`}
+                                style={moduleKey === "crm" ? { tableLayout: "fixed" } : tableMinWidth ? { minWidth: `${tableMinWidth}px` } : undefined}
                             >
                                 <thead className="bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--muted)]">
                                     <tr>
@@ -620,7 +620,7 @@ export function CrudModulePage({
                                             </th>
                                         )}
                                         {columns.map((key) => (
-                                            <th key={key} className="px-5 py-3">
+                                            <th key={key} className={moduleKey === "crm" ? "px-2 py-3" : "px-5 py-3"}>
                                                 {columnLabels[key] ??
                                                     fields.find((f) => f.key === key)?.label ??
                                                     key}
@@ -653,7 +653,7 @@ export function CrudModulePage({
                                                 const rawValue = displayFieldValue(item, key);
                                                 const value = displayValue(field, rawValue);
                                                 return (
-                                                    <td key={key} className="px-5 py-3">
+                                                    <td key={key} className={moduleKey === "crm" ? "crm-activity-cell px-2 py-3 align-top" : "px-5 py-3"}>
                                                         {index === 0 ? (
                                                             <span className="font-semibold">
                                                                 {value}
@@ -670,7 +670,7 @@ export function CrudModulePage({
                                                 );
                                             })}
                                             {(!readOnly || moduleKey === "members") && (
-                                                <td className="px-5 py-3">
+                                                <td className={moduleKey === "crm" ? "px-1 py-3 align-top" : "px-5 py-3"}>
                                                     <div className="flex justify-end gap-1">
                                                         {moduleKey === "members" && (
                                                             <Link
